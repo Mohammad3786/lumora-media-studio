@@ -60,15 +60,20 @@ data class PlaybackSnapshot(
     val artworkUri: String? = null,
     val isVideo: Boolean = false,
     val isPlaying: Boolean = false,
+    val isMuted: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferedMs: Long = 0L,
     val playbackSpeed: Float = 1f,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatModeOption = RepeatModeOption.OFF,
+    val abLoopStartMs: Long? = null,
+    val abLoopEndMs: Long? = null,
     val queueSize: Int = 0,
     val currentIndex: Int = 0,
     val audioSessionId: Int = 0,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
     val errorMessage: String? = null
 )
 

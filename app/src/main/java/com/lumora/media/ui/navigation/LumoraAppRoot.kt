@@ -400,12 +400,13 @@ fun LumoraAppRoot(
             }
         }
 
-        // Persistent Floating Mini-Player + Bottom Nav Bar
+        // Persistent Floating Mini-Player + X-Style Pure Black Bottom Nav Bar
         if (overlay == OverlayRoute.None) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
                 MiniPlayerBar(
                     snapshot = playbackSnapshot,
@@ -417,49 +418,41 @@ fun LumoraAppRoot(
                     onDismiss = { container.playbackController.clearQueueAndStop() }
                 )
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                    tonalElevation = 12.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            width = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                        )
+                com.lumora.media.ui.components.XHairline()
+
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.navigationBarsPadding()
                 ) {
-                    NavigationBar(
-                        containerColor = Color.Transparent,
-                        modifier = Modifier.navigationBarsPadding()
-                    ) {
-                        HomeTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { activeTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label,
-                                        modifier = Modifier.size(23.dp)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = LumoraCyan,
-                                    selectedTextColor = LumoraCyan,
-                                    indicatorColor = LumoraViolet.copy(alpha = 0.22f),
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    HomeTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { activeTab = tab },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    modifier = Modifier.size(24.dp)
                                 )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onBackground,
+                                selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = com.lumora.media.ui.theme.XMuted,
+                                unselectedTextColor = com.lumora.media.ui.theme.XMuted
                             )
-                        }
+                        )
                     }
                 }
             }
@@ -472,6 +465,7 @@ fun LumoraAppRoot(
                 playbackController = container.playbackController,
                 settings = settings,
                 onEnterPip = onEnterPip,
+                onOpenEqualizer = { showEqualizer = true },
                 onBack = { overlay = OverlayRoute.None }
             )
             OverlayRoute.NowPlaying -> NowPlayingScreen(

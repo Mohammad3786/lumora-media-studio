@@ -17,39 +17,35 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.lumora.media.ui.theme.LumoraAmber
-import com.lumora.media.ui.theme.LumoraCoral
-import com.lumora.media.ui.theme.LumoraCyan
-import com.lumora.media.ui.theme.LumoraEmerald
-import com.lumora.media.ui.theme.LumoraViolet
+import com.lumora.media.ui.components.XHairline
+import com.lumora.media.ui.theme.XBlue
+import com.lumora.media.ui.theme.XGreen
+import com.lumora.media.ui.theme.XMuted
 import com.lumora.media.util.StoragePermissionState
 
 @Composable
@@ -61,120 +57,91 @@ fun PermissionGateScreen(
     onContinueWithAccess: () -> Unit,
     onContinueWithFilePicker: () -> Unit
 ) {
-    val bgBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF141129),
-            MaterialTheme.colorScheme.background,
-            Color(0xFF0A141D)
-        )
-    )
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgBrush)
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Radiant brand emblem
+        // Minimal X-inspired monochrome mark
         Box(
             modifier = Modifier
-                .size(84.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.linearGradient(listOf(LumoraViolet, LumoraCyan))
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(26.dp)),
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Color.White),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Movie,
-                contentDescription = "Lumora Logo",
-                tint = Color.White,
-                modifier = Modifier.size(40.dp)
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Lumora",
+                tint = Color.Black,
+                modifier = Modifier.size(34.dp)
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(28.dp))
 
         Text(
-            text = "Welcome to Lumora",
+            text = "All your media & files.\nPure, fast, offline.",
             style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground
+            color = Color.White
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = "One premium offline studio for videos, lossless music, PDF editing, and all your internal files.",
+            text = "Allow internal storage access to play videos, lossless music, annotate PDFs, and edit files directly on your device.",
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            color = XMuted
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // Privacy reassurance pill
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = LumoraEmerald.copy(alpha = 0.12f),
-            modifier = Modifier.border(1.dp, LumoraEmerald.copy(alpha = 0.35f), RoundedCornerShape(50))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = LumoraEmerald,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "100% Offline • No account • Files never leave your phone",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LumoraEmerald
-                )
-            }
-        }
+        // Crisp hairline-divided X-style permission rows (no heavy boxes!)
+        XHairline()
+        PermissionFeedRow(
+            icon = Icons.Rounded.Movie,
+            title = "Videos & Folders",
+            subtitle = if (permissionState.hasPartialVisualAccess && !permissionState.hasVideoAccess)
+                "Partial access granted — tap Allow to include all videos."
+            else "MKV, MP4, WebM with A-B repeat, subtitles & gestures.",
+            granted = permissionState.hasVideoAccess
+        )
+        XHairline()
+        PermissionFeedRow(
+            icon = Icons.Rounded.MusicNote,
+            title = "Music & Audio",
+            subtitle = "FLAC, MP3, Opus with background play & 10-band EQ.",
+            granted = permissionState.hasAudioAccess
+        )
+        XHairline()
+        PermissionFeedRow(
+            icon = Icons.Rounded.PictureAsPdf,
+            title = "All Internal Storage Files",
+            subtitle = "Browse, annotate PDFs, edit text/code/JSON/CSV directly.",
+            granted = permissionState.hasAllFilesAccess
+        )
+        XHairline()
+        PermissionFeedRow(
+            icon = Icons.Rounded.Notifications,
+            title = "Media Controls",
+            subtitle = "Lock-screen & notification playback controls.",
+            granted = permissionState.hasNotificationPermission
+        )
+        XHairline()
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Permission checklist cards
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PermissionRowCard(
-                icon = Icons.Rounded.Movie,
-                accent = LumoraCyan,
-                title = "Videos & Photos",
-                subtitle = if (permissionState.hasPartialVisualAccess && !permissionState.hasVideoAccess)
-                    "Partial access granted — tap Allow to include all videos."
-                else "Scan local MKV, MP4, WebM videos with resume & subtitles.",
-                granted = permissionState.hasVideoAccess
-            )
-            PermissionRowCard(
-                icon = Icons.Rounded.MusicNote,
-                accent = LumoraViolet,
-                title = "Music & Audio",
-                subtitle = "Play FLAC, MP3, WAV, Opus with background controls & equalizer.",
-                granted = permissionState.hasAudioAccess
-            )
-            PermissionRowCard(
-                icon = Icons.Rounded.PictureAsPdf,
-                accent = LumoraCoral,
-                title = "All Internal Storage Files",
-                subtitle = "Browse, annotate PDFs, edit text/code/JSON/CSV, and save edits directly.",
-                granted = permissionState.hasAllFilesAccess
-            )
-            PermissionRowCard(
-                icon = Icons.Rounded.Notifications,
-                accent = LumoraAmber,
-                title = "Playback Controls",
-                subtitle = "Show lock-screen & notification media controls while playing.",
-                granted = permissionState.hasNotificationPermission
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Shield, contentDescription = null, tint = XGreen, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "100% offline. No account. Files never leave your phone.",
+                style = MaterialTheme.typography.labelMedium,
+                color = XMuted
             )
         }
 
@@ -183,18 +150,13 @@ fun PermissionGateScreen(
         if (!permissionState.hasVideoAccess || !permissionState.hasAudioAccess) {
             Button(
                 onClick = onRequestMediaPermissions,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LumoraViolet)
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Allow Media & Storage Access",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    text = "Allow storage access",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -203,16 +165,16 @@ fun PermissionGateScreen(
         if (!permissionState.hasAllFilesAccess) {
             OutlinedButton(
                 onClick = onRequestAllFilesAccess,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp)
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = CircleShape,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2F3336))
             ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = XBlue, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Grant All Files Access (PDF & Editor)",
-                    style = MaterialTheme.typography.labelLarge
+                    text = "Grant all files access",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -221,103 +183,70 @@ fun PermissionGateScreen(
         if (permissionState.hasAnyMediaAccess) {
             Button(
                 onClick = onContinueWithAccess,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (permissionState.hasAllFilesAccess) LumoraEmerald else LumoraCyan
-                )
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = XBlue, contentColor = Color.White)
             ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF061614))
-                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (permissionState.hasAllFilesAccess) "Enter Lumora Studio" else "Continue to Library",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF061614)
+                    text = if (permissionState.hasAllFilesAccess) "Open Lumora" else "Continue to library",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             TextButton(onClick = onContinueWithFilePicker) {
-                Text(
-                    text = "Use File Picker Instead",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("Use file picker", style = MaterialTheme.typography.labelLarge, color = XBlue)
             }
             TextButton(onClick = onOpenSystemSettings) {
-                Text(
-                    text = "App Settings",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("App settings", style = MaterialTheme.typography.labelLarge, color = XMuted)
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun PermissionRowCard(
+private fun PermissionFeedRow(
     icon: ImageVector,
-    accent: Color,
     title: String,
     subtitle: String,
     granted: Boolean
 ) {
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (granted) LumoraEmerald.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(18.dp)
-            ),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
+            .padding(vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
-                contentDescription = if (granted) "Granted" else "Needed",
-                tint = if (granted) LumoraEmerald else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.size(22.dp)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (granted) XGreen else Color.White,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White
             )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = XMuted
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        if (granted) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = XGreen, modifier = Modifier.size(20.dp))
+        } else {
+            Text("Required", style = MaterialTheme.typography.labelSmall, color = XBlue)
         }
     }
 }

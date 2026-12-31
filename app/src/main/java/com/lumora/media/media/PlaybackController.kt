@@ -56,6 +56,9 @@ class PlaybackController(
     private var connectJob: Job? = null
     private var progressJob: Job? = null
     private var lastSaveTimestamp = 0L
+    private var abLoopStartMs: Long? = null
+    private var abLoopEndMs: Long? = null
+    private var isMuted: Boolean = false
 
     init {
         sleepTimer.onTimerExpired = {
@@ -111,6 +114,12 @@ class PlaybackController(
             while (true) {
                 val mc = _controller.value
                 if (mc != null) {
+                    // Enforce real A-B Repeat looping
+                    val a = abLoopStartMs
+                    val b = abLoopEndMs
+                    if (a != null && b != null && b > a && mc.isPlaying && mc.currentPosition >= b) {
+                        mc.seekTo(a)
+                    }
                     syncSnapshot(mc)
                     val now = System.currentTimeMillis()
                     if (mc.isPlaying && now - lastSaveTimestamp > 3000L) {
@@ -118,7 +127,7 @@ class PlaybackController(
                         saveCurrentProgress(mc, incrementCount = false)
                     }
                 }
-                delay(350L)
+                delay(250L)
             }
         }
     }
@@ -132,6 +141,7 @@ class PlaybackController(
             Player.REPEAT_MODE_ONE -> RepeatModeOption.ONE
             else -> RepeatModeOption.OFF
         }
+        val vSize = player.videoSize
         _snapshot.value = PlaybackSnapshot(
             mediaId = currentItem?.mediaId,
             title = meta?.title?.toString() ?: "",
@@ -140,14 +150,19 @@ class PlaybackController(
             artworkUri = meta?.artworkUri?.toString(),
             isVideo = isVideo,
             isPlaying = player.isPlaying,
+            isMuted = isMuted,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
             bufferedMs = player.bufferedPosition.coerceAtLeast(0L),
             playbackSpeed = player.playbackParameters.speed,
             shuffleEnabled = player.shuffleModeEnabled,
             repeatMode = repeatOpt,
+            abLoopStartMs = abLoopStartMs,
+            abLoopEndMs = abLoopEndMs,
             queueSize = player.mediaItemCount,
             currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+            videoWidth = vSize.width,
+            videoHeight = vSize.height,
             errorMessage = _snapshot.value.errorMessage?.takeIf { player.playerError != null }
         )
     }
@@ -369,7 +384,47 @@ class PlaybackController(
         }
     }
 
+    fun toggleMute(): Boolean {
+        isMuted = !isMuted
+        _controller.value?.volume = if (isMuted) 0f else 1f
+        _snapshot.value = _snapshot.value.copy(isMuted = isMuted)
+        return isMuted
+    }
+
+    fun cycleAbRepeat(): String {
+        val pos = _controller.value?.currentPosition ?: 0L
+        return when {
+            abLoopStartMs == null -> {
+                abLoopStartMs = pos
+                abLoopEndMs = null
+                _snapshot.value = _snapshot.value.copy(abLoopStartMs = abLoopStartMs, abLoopEndMs = null)
+                "A set (${com.lumora.media.util.FormatUtils.formatDuration(pos)}) — tap again for B"
+            }
+            abLoopEndMs == null -> {
+                val start = abLoopStartMs!!
+                if (pos > start + 500L) {
+                    abLoopEndMs = pos
+                    _snapshot.value = _snapshot.value.copy(abLoopEndMs = pos)
+                    "A–B Loop ON (${com.lumora.media.util.FormatUtils.formatDuration(start)} → ${com.lumora.media.util.FormatUtils.formatDuration(pos)})"
+                } else {
+                    "Move ahead of point A first"
+                }
+            }
+            else -> {
+                clearAbRepeat()
+                "A–B Loop cleared"
+            }
+        }
+    }
+
+    fun clearAbRepeat() {
+        abLoopStartMs = null
+        abLoopEndMs = null
+        _snapshot.value = _snapshot.value.copy(abLoopStartMs = null, abLoopEndMs = null)
+    }
+
     fun clearQueueAndStop() {
+        clearAbRepeat()
         _controller.value?.let { mc ->
             saveCurrentProgress(mc, incrementCount = false)
             mc.stop()

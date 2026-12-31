@@ -1,7 +1,7 @@
 <resources>
-    <color name="obsidian_bg">#FF090A0F</color>
-    <color name="obsidian_surface">#FF12141D</color>
-    <color name="lumora_violet">#FF7C5CFF</color>
-    <color name="lumora_cyan">#FF2AD4D9</color>
-    <color name="lumora_amber">#FFF5B74F</color>
+    <color name="obsidian_bg">#FF000000</color>
+    <color name="obsidian_surface">#FF16181C</color>
+    <color name="lumora_violet">#FF1D9BF0</color>
+    <color name="lumora_cyan">#FFE7E9EA</color>
+    <color name="lumora_amber">#FFFFD400</color>
 </resources>

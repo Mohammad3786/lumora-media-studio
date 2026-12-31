@@ -27,22 +27,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,8 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,10 +64,13 @@ import com.lumora.media.data.db.PlaybackStateEntity
 import com.lumora.media.data.model.SortOption
 import com.lumora.media.ui.components.EmptyStateCard
 import com.lumora.media.ui.components.MediaArtwork
-import com.lumora.media.ui.components.SectionHeader
-import com.lumora.media.ui.theme.LumoraCoral
-import com.lumora.media.ui.theme.LumoraCyan
-import com.lumora.media.ui.theme.LumoraViolet
+import com.lumora.media.ui.components.XHairline
+import com.lumora.media.ui.components.XSearchPill
+import com.lumora.media.ui.components.XUnderlineTabRow
+import com.lumora.media.ui.theme.ObsidianCard
+import com.lumora.media.ui.theme.XBlue
+import com.lumora.media.ui.theme.XHeart
+import com.lumora.media.ui.theme.XMuted
 import com.lumora.media.util.FormatUtils
 
 @Composable
@@ -95,10 +95,7 @@ fun VideosScreen(
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
 
-    val folders = remember(videos) {
-        listOf("All") + videos.map { it.folder }.distinct().sorted()
-    }
-
+    val folders = remember(videos) { listOf("All") + videos.map { it.folder }.distinct().sorted() }
     val filtered = remember(videos, selectedFolder, sortOption) {
         val byFolder = if (selectedFolder == "All") videos else videos.filter { it.folder == selectedFolder }
         when (sortOption) {
@@ -108,84 +105,73 @@ fun VideosScreen(
             SortOption.SIZE -> byFolder.sortedByDescending { it.size }
         }
     }
-
     val continueWatching = remember(videos, playbackStates) {
-        videos
-            .mapNotNull { v ->
-                val st = playbackStates[v.id]
-                if (st != null && st.position > 2_000L) v to st else null
-            }
-            .sortedByDescending { it.second.lastPlayed }
-            .take(6)
+        videos.mapNotNull { v ->
+            val st = playbackStates[v.id]
+            if (st != null && st.position > 2_000L) v to st else null
+        }.sortedByDescending { it.second.lastPlayed }.take(8)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Top Header
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // X-Style Top Header + Search Pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Videos",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${videos.size} local videos • ${folders.size - 1} folders",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurface)
-            }
+            XSearchPill(
+                placeholder = "Search ${videos.size} videos...",
+                onClick = onOpenSearch,
+                modifier = Modifier.weight(1f)
+            )
             IconButton(onClick = onPickExternalVideo) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open video file", tint = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open video file", tint = MaterialTheme.colorScheme.onBackground)
             }
             Box {
                 IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.Rounded.Sort, contentDescription = "Sort videos", tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = MaterialTheme.colorScheme.onBackground)
                 }
-                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }, containerColor = ObsidianCard) {
                     SortOption.entries.forEach { opt ->
                         DropdownMenuItem(
-                            text = { Text("${opt.label}${if (opt == sortOption) " ✓" else ""}") },
-                            onClick = {
-                                onChangeSort(opt)
-                                showSortMenu = false
-                            }
+                            text = { Text("${opt.label}${if (opt == sortOption) "  ✓" else ""}") },
+                            onClick = { onChangeSort(opt); showSortMenu = false }
                         )
                     }
                 }
             }
             IconButton(onClick = onToggleGridMode) {
                 Icon(
-                    imageVector = if (gridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                    imageVector = if (gridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                     contentDescription = "Toggle layout",
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onBackground
                 )
             }
             IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan library", tint = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = MaterialTheme.colorScheme.onBackground)
             }
         }
 
+        // X Underline Folder Tabs
+        val topTabs = remember(folders) { folders.take(5) }
+        val activeTabIdx = topTabs.indexOf(selectedFolder).coerceAtLeast(0)
+        XUnderlineTabRow(
+            tabs = topTabs,
+            selectedIndex = activeTabIdx,
+            onSelect = { idx -> onSelectFolder(topTabs[idx]) }
+        )
+
         if (isScanning) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = LumoraCyan
-            )
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = XBlue, trackColor = Color.Transparent)
         }
 
         if (!hasPermission && videos.isEmpty()) {
             EmptyStateCard(
                 icon = Icons.Rounded.VideoLibrary,
-                title = "Storage Permission Needed",
-                subtitle = "Grant media access to automatically scan all your movies, clips, and folders.",
-                actionLabel = "Grant Access",
+                title = "Storage access needed",
+                subtitle = "Allow media permission to index local movies, clips, and folders.",
+                actionLabel = "Grant access",
                 onAction = onRequestPermission
             )
             return@Column
@@ -194,54 +180,27 @@ fun VideosScreen(
         if (videos.isEmpty()) {
             EmptyStateCard(
                 icon = Icons.Rounded.VideoLibrary,
-                title = "No Videos Found Yet",
-                subtitle = "Tap Rescan to index your device storage, or open any MKV/MP4/WebM directly via the file picker.",
-                actionLabel = "Open Video File",
+                title = "No videos found",
+                subtitle = "Tap refresh to scan internal storage, or open any MKV/MP4/WebM directly.",
+                actionLabel = "Open video file",
                 onAction = onPickExternalVideo
             )
             return@Column
         }
 
-        // Folder filter pills
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(folders) { folder ->
-                val selected = folder == selectedFolder
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectFolder(folder) },
-                    label = { Text(folder, maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = LumoraViolet,
-                        selectedLabelColor = Color.White
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                )
-            }
-        }
-
         if (gridMode) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 140.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 140.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (continueWatching.isNotEmpty() && selectedFolder == "All") {
                     item(span = { GridItemSpan(2) }) {
                         ContinueWatchingStrip(
                             items = continueWatching,
-                            onPlay = { v ->
-                                val idx = filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)
-                                onPlayVideo(filtered, idx)
-                            }
+                            onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
                         )
                     }
                 }
@@ -256,32 +215,27 @@ fun VideosScreen(
                 }
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(top = 6.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 140.dp), modifier = Modifier.fillMaxSize()) {
                 if (continueWatching.isNotEmpty() && selectedFolder == "All") {
                     item {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
+                        Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                             ContinueWatchingStrip(
                                 items = continueWatching,
-                                onPlay = { v ->
-                                    val idx = filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)
-                                    onPlayVideo(filtered, idx)
-                                }
+                                onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
                             )
                         }
+                        XHairline()
                     }
                 }
                 itemsIndexed(filtered, key = { _, v -> v.id }) { index, video ->
-                    VideoListRow(
+                    VideoFeedRow(
                         video = video,
                         state = playbackStates[video.id],
                         onClick = { onPlayVideo(filtered, index) },
                         onToggleFavorite = { onToggleFavorite(video) },
                         onAddToPlaylist = { onAddToPlaylist(video) }
                     )
+                    XHairline()
                 }
             }
         }
@@ -293,69 +247,54 @@ private fun ContinueWatchingStrip(
     items: List<Pair<MediaItemEntity, PlaybackStateEntity>>,
     onPlay: (MediaItemEntity) -> Unit
 ) {
-    Column(modifier = Modifier.padding(bottom = 8.dp)) {
-        SectionHeader(title = "Continue Watching", modifier = Modifier.padding(horizontal = 0.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.padding(bottom = 4.dp)) {
+        Text(
+            text = "Continue watching",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(items, key = { it.first.id }) { (video, state) ->
                 val progress = if (video.duration > 0L) (state.position.toFloat() / video.duration).coerceIn(0f, 1f) else 0f
-                Surface(
+                Column(
                     modifier = Modifier
-                        .width(220.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                        .clickable { onPlay(video) },
-                    color = MaterialTheme.colorScheme.surfaceContainer
+                        .width(210.dp)
+                        .clickable { onPlay(video) }
                 ) {
-                    Column {
-                        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                            MediaArtwork(
-                                uri = video.artworkUri,
-                                isVideo = true,
-                                cornerRadius = 0.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
-                                    )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
-                            }
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(3.dp),
-                                color = LumoraCyan,
-                                trackColor = Color.White.copy(alpha = 0.25f)
-                            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(0.6.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    ) {
+                        MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 12.dp, modifier = Modifier.fillMaxSize())
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .border(1.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
                         }
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = video.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Resume at ${FormatUtils.formatDuration(state.position)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LumoraCyan
-                            )
-                        }
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.5.dp),
+                            color = XBlue,
+                            trackColor = Color.White.copy(alpha = 0.25f)
+                        )
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Resume ${FormatUtils.formatDuration(state.position)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XBlue
+                    )
                 }
             }
         }
@@ -374,99 +313,77 @@ private fun VideoGridCard(
     val resLabel = FormatUtils.formatResolution(video.width, video.height)
     val progress = if (state != null && video.duration > 0L) (state.position.toFloat() / video.duration).coerceIn(0f, 1f) else 0f
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Column {
-            Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
-                MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 0.dp, modifier = Modifier.fillMaxSize())
-                if (resLabel.isNotEmpty()) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                    ) {
-                        Text(
-                            text = resLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = LumoraCyan,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 10f)
+                .clip(RoundedCornerShape(10.dp))
+                .border(0.6.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+        ) {
+            MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 10.dp, modifier = Modifier.fillMaxSize())
+            if (resLabel.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
-                    Text(
-                        text = FormatUtils.formatDuration(video.duration),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                if (progress > 0.02f) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                        color = LumoraViolet,
-                        trackColor = Color.Transparent
-                    )
+                    Text(resLabel, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${video.folder} • ${FormatUtils.formatFileSize(video.size)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Text(
+                    FormatUtils.formatDuration(video.duration),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = Color.White
+                )
+            }
+            if (progress > 0.02f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.5.dp),
+                    color = XBlue,
+                    trackColor = Color.Transparent
+                )
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${video.folder} · ${FormatUtils.formatFileSize(video.size)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = XMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = XMuted, modifier = Modifier.size(18.dp))
                 }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Rounded.MoreVert,
-                            contentDescription = "Options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (video.isFavorite) "Remove Favorite" else "Add to Favorites") },
-                            leadingIcon = {
-                                Icon(
-                                    if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = null,
-                                    tint = LumoraCoral
-                                )
-                            },
-                            onClick = { menuExpanded = false; onToggleFavorite() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Add to Playlist") },
-                            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
-                            onClick = { menuExpanded = false; onAddToPlaylist() }
-                        )
-                    }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = ObsidianCard) {
+                    DropdownMenuItem(
+                        text = { Text(if (video.isFavorite) "Remove favorite" else "Favorite") },
+                        leadingIcon = { Icon(if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = XHeart) },
+                        onClick = { menuExpanded = false; onToggleFavorite() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add to playlist") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
+                        onClick = { menuExpanded = false; onAddToPlaylist() }
+                    )
                 }
             }
         }
@@ -474,76 +391,62 @@ private fun VideoGridCard(
 }
 
 @Composable
-private fun VideoListRow(
+private fun VideoFeedRow(
     video: MediaItemEntity,
     state: PlaybackStateEntity?,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit
 ) {
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainer
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.width(108.dp).aspectRatio(16f / 10f)) {
-                MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 10.dp, modifier = Modifier.fillMaxSize())
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(5.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                ) {
-                    Text(
-                        text = FormatUtils.formatDuration(video.duration),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.width(114.dp).aspectRatio(16f / 10f)) {
+            MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 8.dp, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.8f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
                 Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                val res = FormatUtils.formatResolution(video.width, video.height)
-                Text(
-                    text = listOfNotNull(video.folder, res.ifEmpty { null }, FormatUtils.formatFileSize(video.size)).joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (state != null && state.position > 2_000L) {
-                    Text(
-                        text = "Resume at ${FormatUtils.formatDuration(state.position)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LumoraCyan
-                    )
-                }
-            }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = if (video.isFavorite) LumoraCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                    FormatUtils.formatDuration(video.duration),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = Color.White
                 )
             }
-            IconButton(onClick = onAddToPlaylist) {
-                Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(video.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            val res = FormatUtils.formatResolution(video.width, video.height)
+            Text(
+                listOfNotNull(video.folder, res.ifEmpty { null }, FormatUtils.formatFileSize(video.size)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = XMuted,
+                maxLines = 1
+            )
+            if (state != null && state.position > 2_000L) {
+                Text("Resume ${FormatUtils.formatDuration(state.position)}", style = MaterialTheme.typography.labelSmall, color = XBlue)
             }
+        }
+        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+            Icon(
+                if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = "Favorite",
+                tint = if (video.isFavorite) XHeart else XMuted,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Playlist", tint = XMuted, modifier = Modifier.size(20.dp))
         }
     }
 }

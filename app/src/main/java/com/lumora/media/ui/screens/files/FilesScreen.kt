@@ -22,35 +22,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,10 +67,14 @@ import com.lumora.media.data.model.LocalFileItem
 import com.lumora.media.files.FileUtils
 import com.lumora.media.ui.components.EmptyStateCard
 import com.lumora.media.ui.components.SectionHeader
+import com.lumora.media.ui.components.XHairline
+import com.lumora.media.ui.components.XSearchPill
+import com.lumora.media.ui.components.XUnderlineTabRow
 import com.lumora.media.ui.components.fileCategoryStyle
-import com.lumora.media.ui.theme.LumoraCoral
-import com.lumora.media.ui.theme.LumoraCyan
-import com.lumora.media.ui.theme.LumoraViolet
+import com.lumora.media.ui.theme.ObsidianCard
+import com.lumora.media.ui.theme.XBlue
+import com.lumora.media.ui.theme.XHeart
+import com.lumora.media.ui.theme.XMuted
 import com.lumora.media.util.FormatUtils
 import java.io.File
 
@@ -109,45 +107,22 @@ fun FilesScreen(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<LocalFileItem?>(null) }
 
-    val categories = listOf(
-        FileCategory.ALL,
-        FileCategory.PDF,
-        FileCategory.TEXT,
-        FileCategory.DOCS,
-        FileCategory.IMAGE,
-        FileCategory.ARCHIVE,
-        FileCategory.OTHER
-    )
+    val categories = listOf(FileCategory.ALL, FileCategory.PDF, FileCategory.TEXT, FileCategory.DOCS, FileCategory.IMAGE, FileCategory.ARCHIVE, FileCategory.OTHER)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+            // X-Style Search Bar Header
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Files & PDF",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = if (browseMode) currentDir.name.ifBlank { "Internal Storage" }
-                        else "${scannedFiles.size} documents indexed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onOpenSearch) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Search files")
-                }
+                XSearchPill(
+                    placeholder = if (browseMode) currentDir.name.ifBlank { "Internal Storage" } else "Search PDFs & files...",
+                    onClick = onOpenSearch,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(onClick = onPickSystemFile) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = "Open with file picker", tint = LumoraCyan)
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = "Pick file", tint = XBlue)
                 }
                 if (browseMode) {
                     IconButton(onClick = { showCreateFolderDialog = true }) {
@@ -159,198 +134,125 @@ fun FilesScreen(
                 }
             }
 
-            // Mode switcher: Smart Library vs Storage Browser
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                SegmentedButton(
-                    selected = !browseMode,
-                    onClick = { onSetBrowseMode(false) },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2)
-                ) {
-                    Text("Documents")
-                }
-                SegmentedButton(
-                    selected = browseMode,
-                    onClick = { onSetBrowseMode(true) },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2)
-                ) {
-                    Text("Internal Storage")
-                }
-            }
+            // X Underline Tabs: Documents | Internal Storage
+            XUnderlineTabRow(
+                tabs = listOf("Documents", "Internal Storage"),
+                selectedIndex = if (browseMode) 1 else 0,
+                onSelect = { idx -> onSetBrowseMode(idx == 1) }
+            )
 
             if (!hasAllFilesAccess) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, LumoraCoral.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                        .clickable(onClick = onRequestAllFilesAccess),
-                    color = LumoraCoral.copy(alpha = 0.1f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Storage, contentDescription = null, tint = LumoraCoral, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Grant All Files Access to browse & save PDF/file edits across storage.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "Enable",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = LumoraCoral
-                        )
-                    }
-                }
-            }
-
-            if (isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = LumoraCoral)
-            }
-
-            if (browseMode) {
-                // Path breadcrumb + Up button
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .background(Color(0xFF1A0E14))
+                        .clickable(onClick = onRequestAllFilesAccess)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onNavigateUp, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.ArrowUpward, contentDescription = "Parent folder", tint = LumoraCyan)
+                    Icon(Icons.Rounded.Storage, null, tint = XHeart, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Enable All Files Access to edit & save across storage.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), color = Color.White)
+                    Text("Allow", style = MaterialTheme.typography.labelLarge, color = XBlue)
+                }
+                XHairline()
+            }
+
+            if (isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = XBlue, trackColor = Color.Transparent)
+            }
+
+            if (browseMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onNavigateUp, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.ArrowUpward, contentDescription = "Up", tint = XBlue)
                     }
                     Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = currentDir.absolutePath,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Text(currentDir.absolutePath, style = MaterialTheme.typography.labelMedium, color = XMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                XHairline()
 
                 if (directoryItems.isEmpty() && !isLoading) {
                     EmptyStateCard(
                         icon = Icons.Rounded.FolderOpen,
-                        title = "Folder Empty or Restricted",
-                        subtitle = if (!hasAllFilesAccess) "Enable All Files Access to browse internal folders, or use the system picker."
-                        else "This directory has no visible files.",
-                        actionLabel = "Pick Any File",
+                        title = "Folder restricted or empty",
+                        subtitle = "Enable All Files Access or open any file with the system picker.",
+                        actionLabel = "Pick file",
                         onAction = onPickSystemFile
                     )
                 } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 150.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 150.dp), modifier = Modifier.fillMaxSize()) {
                         items(directoryItems, key = { it.path }) { item ->
-                            FileRowCard(
+                            FileFeedRow(
                                 item = item,
                                 onClick = {
-                                    if (item.isDirectory) {
-                                        onOpenDirectory(File(item.path))
-                                    } else {
-                                        onOpenFile(Uri.parse(item.uriString), item.name, item.mimeType)
-                                    }
+                                    if (item.isDirectory) onOpenDirectory(File(item.path))
+                                    else onOpenFile(Uri.parse(item.uriString), item.name, item.mimeType)
                                 },
                                 onRename = { renameTarget = item },
                                 onDelete = { onDeleteFile(item.path) },
-                                onShare = {
-                                    FileUtils.shareUri(context, Uri.parse(item.uriString), item.mimeType)
-                                },
-                                onOpenExternal = {
-                                    FileUtils.openWithExternalApp(context, Uri.parse(item.uriString), item.mimeType)
-                                }
+                                onShare = { FileUtils.shareUri(context, Uri.parse(item.uriString), item.mimeType) },
+                                onOpenExternal = { FileUtils.openWithExternalApp(context, Uri.parse(item.uriString), item.mimeType) }
                             )
+                            XHairline()
                         }
                     }
                 }
             } else {
-                // Category filter chips
+                // Minimal pill filter strip
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(categories) { cat ->
                         val selected = cat == selectedCategory
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectCategory(cat) },
-                            label = { Text(cat.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LumoraCoral,
-                                selectedLabelColor = Color.White
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (selected) Color.White else Color(0xFF16181C))
+                                .border(0.6.dp, if (selected) Color.White else Color(0xFF2F3336), CircleShape)
+                                .clickable { onSelectCategory(cat) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                cat.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) Color.Black else Color.White
                             )
-                        )
+                        }
                     }
                 }
+                XHairline()
 
-                LazyColumn(
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 150.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 150.dp), modifier = Modifier.fillMaxSize()) {
                     if (recentFiles.isNotEmpty() && selectedCategory == FileCategory.ALL) {
                         item {
-                            SectionHeader(title = "Recently Opened")
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                            SectionHeader("Recently opened")
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(recentFiles.take(8), key = { it.uri }) { rec ->
                                     val cat = runCatching { FileCategory.valueOf(rec.category) }.getOrDefault(FileCategory.OTHER)
                                     val (icon, tint) = fileCategoryStyle(cat)
-                                    Surface(
+                                    Column(
                                         modifier = Modifier
-                                            .width(156.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                                            .clickable { onOpenFile(Uri.parse(rec.uri), rec.name, rec.mimeType) },
-                                        color = MaterialTheme.colorScheme.surfaceContainer
+                                            .width(140.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF16181C))
+                                            .border(0.6.dp, Color(0xFF2F3336), RoundedCornerShape(12.dp))
+                                            .clickable { onOpenFile(Uri.parse(rec.uri), rec.name, rec.mimeType) }
+                                            .padding(12.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(tint.copy(alpha = 0.16f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                                            }
-                                            Spacer(Modifier.height(8.dp))
-                                            Text(
-                                                rec.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                FormatUtils.formatFileSize(rec.size),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(rec.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(FormatUtils.formatFileSize(rec.size), style = MaterialTheme.typography.labelSmall, color = XMuted)
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            SectionHeader(title = "Library Files")
+                            Spacer(Modifier.height(10.dp))
+                            XHairline()
                         }
                     }
 
@@ -358,15 +260,15 @@ fun FilesScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Rounded.PictureAsPdf,
-                                title = "No Files in This Category",
-                                subtitle = "Create a new note/JSON/Markdown file, or open any PDF or document from your phone.",
-                                actionLabel = "Open Any File",
+                                title = "No files in this category",
+                                subtitle = "Create a note, JSON, or Markdown file, or open any PDF from storage.",
+                                actionLabel = "Open any file",
                                 onAction = onPickSystemFile
                             )
                         }
                     } else {
                         items(scannedFiles, key = { it.path }) { item ->
-                            FileRowCard(
+                            FileFeedRow(
                                 item = item,
                                 onClick = { onOpenFile(Uri.parse(item.uriString), item.name, item.mimeType) },
                                 onRename = { renameTarget = item },
@@ -374,20 +276,19 @@ fun FilesScreen(
                                 onShare = { FileUtils.shareUri(context, Uri.parse(item.uriString), item.mimeType) },
                                 onOpenExternal = { FileUtils.openWithExternalApp(context, Uri.parse(item.uriString), item.mimeType) }
                             )
+                            XHairline()
                         }
                     }
                 }
             }
         }
 
-        // Floating New File button
         FloatingActionButton(
             onClick = { showCreateFileDialog = true },
-            containerColor = LumoraViolet,
+            shape = CircleShape,
+            containerColor = XBlue,
             contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 104.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 104.dp)
         ) {
             Icon(Icons.Rounded.Add, contentDescription = "Create new file")
         }
@@ -396,10 +297,7 @@ fun FilesScreen(
     if (showCreateFileDialog) {
         CreateFileDialog(
             onDismiss = { showCreateFileDialog = false },
-            onCreate = { name, template ->
-                showCreateFileDialog = false
-                onCreateFile(name, template)
-            }
+            onCreate = { name, template -> showCreateFileDialog = false; onCreateFile(name, template) }
         )
     }
 
@@ -407,28 +305,15 @@ fun FilesScreen(
         var folderName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateFolderDialog = false },
+            containerColor = ObsidianCard,
             title = { Text("New Folder") },
-            text = {
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
-                    label = { Text("Folder name") },
-                    singleLine = true
-                )
-            },
+            text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, label = { Text("Folder name") }, singleLine = true) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (folderName.isNotBlank()) {
-                            onCreateFolder(FormatUtils.sanitizeFileName(folderName))
-                            showCreateFolderDialog = false
-                        }
-                    }
-                ) { Text("Create") }
+                TextButton(onClick = {
+                    if (folderName.isNotBlank()) { onCreateFolder(FormatUtils.sanitizeFileName(folderName)); showCreateFolderDialog = false }
+                }) { Text("Create", color = XBlue) }
             },
-            dismissButton = {
-                TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") } }
         )
     }
 
@@ -436,34 +321,21 @@ fun FilesScreen(
         var newName by remember(target) { mutableStateOf(target.name) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
+            containerColor = ObsidianCard,
             title = { Text("Rename") },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("New name") },
-                    singleLine = true
-                )
-            },
+            text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("New name") }, singleLine = true) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (newName.isNotBlank()) {
-                            onRenameFile(target.path, newName.trim())
-                            renameTarget = null
-                        }
-                    }
-                ) { Text("Rename") }
+                TextButton(onClick = {
+                    if (newName.isNotBlank()) { onRenameFile(target.path, newName.trim()); renameTarget = null }
+                }) { Text("Rename", color = XBlue) }
             },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
         )
     }
 }
 
 @Composable
-private fun FileRowCard(
+private fun FileFeedRow(
     item: LocalFileItem,
     onClick: () -> Unit,
     onRename: () -> Unit,
@@ -474,97 +346,47 @@ private fun FileRowCard(
     val (icon, accent) = fileCategoryStyle(item.category, item.isDirectory)
     var menuOpen by remember { mutableStateOf(false) }
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainer
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(item.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val subtitle = if (item.isDirectory) "${item.childCount} items · ${FormatUtils.formatDate(item.lastModifiedMs)}"
+            else listOf(item.extension.uppercase().ifEmpty { "FILE" }, FormatUtils.formatFileSize(item.sizeBytes), FormatUtils.formatDate(item.lastModifiedMs)).joinToString(" · ")
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = XMuted, maxLines = 1)
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "Options", tint = XMuted, modifier = Modifier.size(18.dp))
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val subtitle = if (item.isDirectory) {
-                    "${item.childCount} items • ${FormatUtils.formatDate(item.lastModifiedMs)}"
-                } else {
-                    listOf(
-                        item.extension.uppercase().ifEmpty { "FILE" },
-                        FormatUtils.formatFileSize(item.sizeBytes),
-                        FormatUtils.formatDate(item.lastModifiedMs)
-                    ).joinToString(" • ")
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = ObsidianCard) {
+                if (!item.isDirectory) {
+                    DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menuOpen = false; onShare() })
+                    DropdownMenuItem(text = { Text("Open With...") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) }, onClick = { menuOpen = false; onOpenExternal() })
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "File options", modifier = Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (!item.isDirectory) {
-                        DropdownMenuItem(
-                            text = { Text("Share") },
-                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                            onClick = { menuOpen = false; onShare() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open With...") },
-                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
-                            onClick = { menuOpen = false; onOpenExternal() }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Rename") },
-                        leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
-                        onClick = { menuOpen = false; onRename() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Delete", color = LumoraCoral) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = LumoraCoral) },
-                        onClick = { menuOpen = false; onDelete() }
-                    )
-                }
+                DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, onClick = { menuOpen = false; onRename() })
+                DropdownMenuItem(text = { Text("Delete", color = XHeart) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = XHeart) }, onClick = { menuOpen = false; onDelete() })
             }
         }
     }
 }
 
 @Composable
-private fun CreateFileDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit
-) {
+private fun CreateFileDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
     var name by remember { mutableStateOf("notes") }
     var selectedExt by remember { mutableStateOf("md") }
     val extensions = listOf("md", "txt", "json", "csv", "html", "srt")
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create New File") },
+        containerColor = ObsidianCard,
+        title = { Text("Create New File", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -572,42 +394,34 @@ private fun CreateFileDialog(
                     onValueChange = { name = it },
                     label = { Text("File name") },
                     singleLine = true,
-                    trailingIcon = { Text(".$selectedExt", modifier = Modifier.padding(end = 8.dp), color = LumoraCyan) }
+                    trailingIcon = { Text(".$selectedExt", modifier = Modifier.padding(end = 8.dp), color = XBlue) }
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(extensions) { ext ->
-                        FilterChip(
-                            selected = selectedExt == ext,
-                            onClick = { selectedExt = ext },
-                            label = { Text(".$ext") }
-                        )
+                        FilterChip(selected = selectedExt == ext, onClick = { selectedExt = ext }, label = { Text(".$ext") })
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    val clean = FormatUtils.sanitizeFileName(name)
-                    val fullName = if (clean.contains('.')) clean else "$clean.$selectedExt"
-                    val template = when (selectedExt) {
-                        "md" -> "# $name\n\nWrite your notes here...\n"
-                        "json" -> "{\n  \"title\": \"$name\",\n  \"items\": []\n}\n"
-                        "csv" -> "Name,Category,Notes\nSample,General,Created in Lumora\n"
-                        "html" -> "<!DOCTYPE html>\n<html>\n<head><title>$name</title></head>\n<body>\n  <h1>$name</h1>\n</body>\n</html>\n"
-                        "srt" -> "1\n00:00:01,000 --> 00:00:04,000\nHello from Lumora!\n"
-                        else -> ""
-                    }
-                    onCreate(fullName, template)
+            TextButton(onClick = {
+                val clean = FormatUtils.sanitizeFileName(name)
+                val fullName = if (clean.contains('.')) clean else "$clean.$selectedExt"
+                val template = when (selectedExt) {
+                    "md" -> "# $name\n\nWrite your notes here...\n"
+                    "json" -> "{\n  \"title\": \"$name\",\n  \"items\": []\n}\n"
+                    "csv" -> "Name,Category,Notes\nSample,General,Created in Lumora\n"
+                    "html" -> "<!DOCTYPE html>\n<html>\n<head><title>$name</title></head>\n<body>\n  <h1>$name</h1>\n</body>\n</html>\n"
+                    "srt" -> "1\n00:00:01,000 --> 00:00:04,000\nHello from Lumora!\n"
+                    else -> ""
                 }
-            ) {
-                Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                onCreate(fullName, template)
+            }) {
+                Icon(Icons.AutoMirrored.Rounded.NoteAdd, null, modifier = Modifier.size(16.dp), tint = XBlue)
                 Spacer(Modifier.width(6.dp))
-                Text("Create")
+                Text("Create", color = XBlue)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

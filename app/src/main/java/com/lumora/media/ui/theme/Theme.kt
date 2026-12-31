@@ -20,16 +20,16 @@ import androidx.core.view.WindowCompat
 import com.lumora.media.data.model.ThemeMode
 
 private val LumoraDarkColors = darkColorScheme(
-    primary = LumoraViolet,
+    primary = XBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF281F55),
-    onPrimaryContainer = LumoraVioletSoft,
-    secondary = LumoraCyan,
-    onSecondary = Color(0xFF042224),
-    secondaryContainer = Color(0xFF0F2D33),
-    onSecondaryContainer = Color(0xFF7BE8EC),
-    tertiary = LumoraAmber,
-    onTertiary = Color(0xFF261900),
+    primaryContainer = Color(0xFF0D283A),
+    onPrimaryContainer = Color(0xFF8CD0FC),
+    secondary = XWhite,
+    onSecondary = Color.Black,
+    secondaryContainer = ObsidianElevated,
+    onSecondaryContainer = XWhite,
+    tertiary = XGold,
+    onTertiary = Color.Black,
     background = ObsidianVoid,
     onBackground = TextPrimaryDark,
     surface = ObsidianSurface,
@@ -40,23 +40,23 @@ private val LumoraDarkColors = darkColorScheme(
     surfaceContainerLow = ObsidianSurface,
     surfaceContainer = ObsidianCard,
     surfaceContainerHigh = ObsidianElevated,
-    surfaceContainerHighest = Color(0xFF252A3C),
+    surfaceContainerHighest = ObsidianInput,
     outline = ObsidianOutline,
     outlineVariant = ObsidianOutlineSubtle,
-    error = LumoraCoral,
+    error = XHeart,
     onError = Color.White
 )
 
 private val LumoraLightColors = lightColorScheme(
-    primary = Color(0xFF6342F5),
+    primary = XBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAE5FF),
-    onPrimaryContainer = Color(0xFF24126B),
-    secondary = Color(0xFF009AA0),
+    primaryContainer = Color(0xFFE8F5FD),
+    onPrimaryContainer = Color(0xFF0C5280),
+    secondary = TextPrimaryLight,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD6F7F8),
-    onSecondaryContainer = Color(0xFF00373A),
-    tertiary = Color(0xFFD18A00),
+    secondaryContainer = DaylightElevated,
+    onSecondaryContainer = TextPrimaryLight,
+    tertiary = Color(0xFFC28E00),
     onTertiary = Color.White,
     background = DaylightBg,
     onBackground = TextPrimaryLight,
@@ -65,18 +65,19 @@ private val LumoraLightColors = lightColorScheme(
     surfaceVariant = DaylightElevated,
     onSurfaceVariant = TextSecondaryLight,
     surfaceContainerLow = DaylightSurface,
-    surfaceContainer = Color(0xFFF1F3FA),
+    surfaceContainer = Color(0xFFF7F9F9),
     surfaceContainerHigh = DaylightElevated,
-    outline = DaylightOutline,
-    error = Color(0xFFDC354E),
+    outline = Color(0xFFCFD9DE),
+    outlineVariant = DaylightOutline,
+    error = XHeart,
     onError = Color.White
 )
 
 val LumoraShapes = Shapes(
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
