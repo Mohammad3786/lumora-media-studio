@@ -49,6 +49,9 @@ interface MediaDao {
 
     @Query("UPDATE media_item SET is_favorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: String, favorite: Boolean)
+
+    @Query("UPDATE media_item SET folder = :newFolder, artist = :newFolder, album = :newFolder, path = :newPath, uri = :newUri, artworkUri = :newUri WHERE id = :id")
+    suspend fun updateMovedVideo(id: String, newFolder: String, newPath: String, newUri: String)
 }
 
 @Dao
@@ -142,4 +145,35 @@ interface VaultDao {
 
     @Query("DELETE FROM vault_item WHERE id = :id")
     suspend fun delete(id: String)
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM download_item ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DownloadItemEntity>>
+
+    @Query("SELECT * FROM download_item WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): DownloadItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: DownloadItemEntity)
+
+    @Query("UPDATE download_item SET status = :status, downloadedBytes = :downloaded, totalBytes = :total, fileName = :fileName, localPath = :localPath, mimeType = :mimeType, category = :category, errorMessage = :error WHERE id = :id")
+    suspend fun updateProgress(
+        id: String,
+        status: String,
+        downloaded: Long,
+        total: Long,
+        fileName: String,
+        localPath: String,
+        mimeType: String,
+        category: String,
+        error: String?
+    )
+
+    @Query("DELETE FROM download_item WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM download_item WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED')")
+    suspend fun clearFinished()
 }

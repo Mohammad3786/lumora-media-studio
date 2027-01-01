@@ -288,7 +288,7 @@ fun FilesScreen(
             shape = CircleShape,
             containerColor = XBlue,
             contentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 104.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 148.dp)
         ) {
             Icon(Icons.Rounded.Add, contentDescription = "Create new file")
         }

@@ -76,3 +76,18 @@ data class VaultItemEntity(
     val size: Long,
     val addedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "download_item")
+data class DownloadItemEntity(
+    @PrimaryKey val id: String,
+    val url: String,
+    val fileName: String,
+    val localPath: String,
+    val mimeType: String,
+    val category: String, // "VIDEO", "AUDIO", "PDF", "OTHER"
+    val totalBytes: Long = -1L,
+    val downloadedBytes: Long = 0L,
+    val status: String, // "QUEUED", "DOWNLOADING", "COMPLETED", "FAILED", "CANCELED"
+    val errorMessage: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)

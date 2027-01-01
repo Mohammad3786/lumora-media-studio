@@ -26,11 +26,12 @@ object FileUtils {
         val ext = extension.lowercase().trimStart('.')
         return when {
             ext in PDF_EXTENSIONS -> FileCategory.PDF
+            ext in VIDEO_EXTENSIONS && ext != "ts" -> FileCategory.MEDIA
+            ext in AUDIO_EXTENSIONS -> FileCategory.MEDIA
             ext in TEXT_EXTENSIONS -> FileCategory.TEXT
             ext in DOC_EXTENSIONS -> FileCategory.DOCS
             ext in IMAGE_EXTENSIONS -> FileCategory.IMAGE
             ext in ARCHIVE_EXTENSIONS -> FileCategory.ARCHIVE
-            ext in VIDEO_EXTENSIONS || ext in AUDIO_EXTENSIONS -> FileCategory.MEDIA
             else -> FileCategory.OTHER
         }
     }
@@ -74,6 +75,8 @@ object FileUtils {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            android.widget.Toast.makeText(context, "Unable to share file: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -86,6 +89,8 @@ object FileUtils {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(Intent.createChooser(intent, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            android.widget.Toast.makeText(context, "No compatible app found to open this file", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

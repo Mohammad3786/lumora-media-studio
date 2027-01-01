@@ -27,27 +27,34 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +76,7 @@ import com.lumora.media.ui.components.XSearchPill
 import com.lumora.media.ui.components.XUnderlineTabRow
 import com.lumora.media.ui.theme.ObsidianCard
 import com.lumora.media.ui.theme.XBlue
+import com.lumora.media.ui.theme.XGold
 import com.lumora.media.ui.theme.XHeart
 import com.lumora.media.ui.theme.XMuted
 import com.lumora.media.util.FormatUtils
@@ -87,15 +95,26 @@ fun VideosScreen(
     onToggleGridMode: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenDownloader: () -> Unit,
     onPickExternalVideo: () -> Unit,
     onRequestPermission: () -> Unit,
     onPlayVideo: (List<MediaItemEntity>, Int) -> Unit,
     onToggleFavorite: (MediaItemEntity) -> Unit,
-    onAddToPlaylist: (MediaItemEntity) -> Unit
+    onAddToPlaylist: (MediaItemEntity) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onMoveVideoToFolder: (MediaItemEntity, String) -> Unit
 ) {
+    // 0 = All Videos, 1 = Folders (real cover cards!), 2 = Recent
+    var sectionTab by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var moveTargetVideo by remember { mutableStateOf<MediaItemEntity?>(null) }
 
-    val folders = remember(videos) { listOf("All") + videos.map { it.folder }.distinct().sorted() }
+    val folderGroups = remember(videos) {
+        videos.groupBy { it.folder.ifBlank { "Videos" } }.toSortedMap()
+    }
+    val allFolderNames = remember(folderGroups) { folderGroups.keys.toList() }
+
     val filtered = remember(videos, selectedFolder, sortOption) {
         val byFolder = if (selectedFolder == "All") videos else videos.filter { it.folder == selectedFolder }
         when (sortOption) {
@@ -109,27 +128,30 @@ fun VideosScreen(
         videos.mapNotNull { v ->
             val st = playbackStates[v.id]
             if (st != null && st.position > 2_000L) v to st else null
-        }.sortedByDescending { it.second.lastPlayed }.take(8)
+        }.sortedByDescending { it.second.lastPlayed }.take(10)
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // X-Style Top Header + Search Pill
+        // X-Style Header: Search Pill + Download + Pick + Sort + Layout + Refresh
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             XSearchPill(
-                placeholder = "Search ${videos.size} videos...",
+                placeholder = if (videos.isEmpty()) "Search videos..." else "Search ${videos.size} videos...",
                 onClick = onOpenSearch,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onPickExternalVideo) {
+            IconButton(onClick = onOpenDownloader, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Rounded.Download, contentDescription = "Download by link", tint = XBlue)
+            }
+            IconButton(onClick = onPickExternalVideo, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = "Open video file", tint = MaterialTheme.colorScheme.onBackground)
             }
             Box {
-                IconButton(onClick = { showSortMenu = true }) {
+                IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = MaterialTheme.colorScheme.onBackground)
                 }
                 DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }, containerColor = ObsidianCard) {
@@ -139,27 +161,33 @@ fun VideosScreen(
                             onClick = { onChangeSort(opt); showSortMenu = false }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("New Folder...") },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, tint = XBlue) },
+                        onClick = { showSortMenu = false; showCreateFolderDialog = true }
+                    )
                 }
             }
-            IconButton(onClick = onToggleGridMode) {
+            IconButton(onClick = onToggleGridMode, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = if (gridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                     contentDescription = "Toggle layout",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
-            IconButton(onClick = onRefresh) {
+            IconButton(onClick = onRefresh, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", tint = MaterialTheme.colorScheme.onBackground)
             }
         }
 
-        // X Underline Folder Tabs
-        val topTabs = remember(folders) { folders.take(5) }
-        val activeTabIdx = topTabs.indexOf(selectedFolder).coerceAtLeast(0)
+        // X Underline Section Tabs: Videos | Folders | Recent
         XUnderlineTabRow(
-            tabs = topTabs,
-            selectedIndex = activeTabIdx,
-            onSelect = { idx -> onSelectFolder(topTabs[idx]) }
+            tabs = listOf("Videos (${videos.size})", "Folders (${folderGroups.size})", "Recent"),
+            selectedIndex = sectionTab,
+            onSelect = { idx ->
+                sectionTab = idx
+                if (idx == 0) onSelectFolder("All")
+            }
         )
 
         if (isScanning) {
@@ -170,7 +198,7 @@ fun VideosScreen(
             EmptyStateCard(
                 icon = Icons.Rounded.VideoLibrary,
                 title = "Storage access needed",
-                subtitle = "Allow media permission to index local movies, clips, and folders.",
+                subtitle = "Allow media permission so Lumora can show all your video thumbnails, names, and folders immediately.",
                 actionLabel = "Grant access",
                 onAction = onRequestPermission
             )
@@ -180,65 +208,274 @@ fun VideosScreen(
         if (videos.isEmpty()) {
             EmptyStateCard(
                 icon = Icons.Rounded.VideoLibrary,
-                title = "No videos found",
-                subtitle = "Tap refresh to scan internal storage, or open any MKV/MP4/WebM directly.",
-                actionLabel = "Open video file",
-                onAction = onPickExternalVideo
+                title = if (isScanning) "Scanning internal storage..." else "No videos found yet",
+                subtitle = "Tap Refresh to scan all folders (Movies, DCIM, Downloads, WhatsApp, Telegram), open a file, or download a video by link.",
+                actionLabel = if (isScanning) "Open video file" else "Rescan now",
+                onAction = if (isScanning) onPickExternalVideo else onRefresh
             )
             return@Column
         }
 
-        if (gridMode) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 140.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize()
+        // Active folder back pill when browsing inside a specific folder
+        if (sectionTab == 0 && selectedFolder != "All") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0E1116))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (continueWatching.isNotEmpty() && selectedFolder == "All") {
-                    item(span = { GridItemSpan(2) }) {
-                        ContinueWatchingStrip(
-                            items = continueWatching,
-                            onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Folder, null, tint = XGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(selectedFolder, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    Text("  · ${filtered.size} videos", style = MaterialTheme.typography.bodySmall, color = XMuted)
                 }
-                itemsIndexed(filtered, key = { _, v -> v.id }) { index, video ->
-                    VideoGridCard(
-                        video = video,
-                        state = playbackStates[video.id],
-                        onClick = { onPlayVideo(filtered, index) },
-                        onToggleFavorite = { onToggleFavorite(video) },
-                        onAddToPlaylist = { onAddToPlaylist(video) }
-                    )
-                }
+                Text(
+                    "Show all",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = XBlue,
+                    modifier = Modifier.clickable { onSelectFolder("All") }.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
             }
-        } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 140.dp), modifier = Modifier.fillMaxSize()) {
-                if (continueWatching.isNotEmpty() && selectedFolder == "All") {
+            XHairline()
+        }
+
+        when (sectionTab) {
+            // ── FOLDERS TAB (real thumbnail cards + create folder!) ──
+            1 -> {
+                LazyColumn(contentPadding = PaddingValues(bottom = 140.dp), modifier = Modifier.fillMaxSize()) {
                     item {
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                            ContinueWatchingStrip(
-                                items = continueWatching,
-                                onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
-                            )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showCreateFolderDialog = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF16181C))
+                                    .border(0.6.dp, XBlue.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.CreateNewFolder, null, tint = XBlue, modifier = Modifier.size(24.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Create new folder", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = XBlue)
+                                Text("Organize videos into Movies/your folder", style = MaterialTheme.typography.bodySmall, color = XMuted)
+                            }
+                        }
+                        XHairline()
+                    }
+                    items(folderGroups.entries.toList(), key = { it.key }) { (folderName, items) ->
+                        val coverUri = items.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
+                        val totalSize = items.sumOf { it.size }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelectFolder(folderName)
+                                    sectionTab = 0
+                                }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.width(86.dp).aspectRatio(16f / 10f)) {
+                                MediaArtwork(uri = coverUri, isVideo = true, cornerRadius = 8.dp, modifier = Modifier.fillMaxSize())
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(4.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.Black.copy(alpha = 0.82f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text("${items.size}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                }
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(folderName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${items.size} video${if (items.size == 1) "" else "s"} · ${FormatUtils.formatFileSize(totalSize)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = XMuted
+                                )
+                            }
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Open folder", tint = XMuted)
                         }
                         XHairline()
                     }
                 }
-                itemsIndexed(filtered, key = { _, v -> v.id }) { index, video ->
-                    VideoFeedRow(
-                        video = video,
-                        state = playbackStates[video.id],
-                        onClick = { onPlayVideo(filtered, index) },
-                        onToggleFavorite = { onToggleFavorite(video) },
-                        onAddToPlaylist = { onAddToPlaylist(video) }
+            }
+
+            // ── RECENT TAB ──
+            2 -> {
+                if (continueWatching.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.PlayArrow,
+                        title = "No recent videos yet",
+                        subtitle = "Videos you start watching will appear here with instant resume timestamps."
                     )
-                    XHairline()
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
+                        itemsIndexed(continueWatching, key = { _, p -> p.first.id }) { _, (video, state) ->
+                            VideoFeedRow(
+                                video = video,
+                                state = state,
+                                onClick = { onPlayVideo(videos, videos.indexOfFirst { it.id == video.id }.coerceAtLeast(0)) },
+                                onToggleFavorite = { onToggleFavorite(video) },
+                                onAddToPlaylist = { onAddToPlaylist(video) },
+                                onMoveToFolder = { moveTargetVideo = video }
+                            )
+                            XHairline()
+                        }
+                    }
+                }
+            }
+
+            // ── ALL VIDEOS TAB (Thumbnails + Names immediately visible!) ──
+            else -> {
+                if (gridMode) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 140.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (continueWatching.isNotEmpty() && selectedFolder == "All") {
+                            item(span = { GridItemSpan(2) }) {
+                                ContinueWatchingStrip(
+                                    items = continueWatching,
+                                    onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
+                                )
+                            }
+                        }
+                        itemsIndexed(filtered, key = { _, v -> v.id }) { index, video ->
+                            VideoGridCard(
+                                video = video,
+                                state = playbackStates[video.id],
+                                onClick = { onPlayVideo(filtered, index) },
+                                onToggleFavorite = { onToggleFavorite(video) },
+                                onAddToPlaylist = { onAddToPlaylist(video) },
+                                onMoveToFolder = { moveTargetVideo = video }
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 140.dp), modifier = Modifier.fillMaxSize()) {
+                        if (continueWatching.isNotEmpty() && selectedFolder == "All") {
+                            item {
+                                Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                                    ContinueWatchingStrip(
+                                        items = continueWatching,
+                                        onPlay = { v -> onPlayVideo(filtered, filtered.indexOfFirst { it.id == v.id }.coerceAtLeast(0)) }
+                                    )
+                                }
+                                XHairline()
+                            }
+                        }
+                        itemsIndexed(filtered, key = { _, v -> v.id }) { index, video ->
+                            VideoFeedRow(
+                                video = video,
+                                state = playbackStates[video.id],
+                                onClick = { onPlayVideo(filtered, index) },
+                                onToggleFavorite = { onToggleFavorite(video) },
+                                onAddToPlaylist = { onAddToPlaylist(video) },
+                                onMoveToFolder = { moveTargetVideo = video }
+                            )
+                            XHairline()
+                        }
+                    }
                 }
             }
         }
+    }
+
+    // Create Folder Dialog
+    if (showCreateFolderDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateFolderDialog = false },
+            containerColor = ObsidianCard,
+            title = { Text("Create Video Folder", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Folder name (e.g. Movies, Study, Clips)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) {
+                        onCreateFolder(FormatUtils.sanitizeFileName(name))
+                        showCreateFolderDialog = false
+                    }
+                }) { Text("Create", color = XBlue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Move Video to Folder Dialog
+    moveTargetVideo?.let { video ->
+        var customFolder by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { moveTargetVideo = null },
+            containerColor = ObsidianCard,
+            title = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(video.title, style = MaterialTheme.typography.labelMedium, color = XMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    OutlinedTextField(
+                        value = customFolder,
+                        onValueChange = { customFolder = it },
+                        label = { Text("New or target folder name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (allFolderNames.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(allFolderNames.take(8)) { fname ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF202327))
+                                        .clickable {
+                                            onMoveVideoToFolder(video, fname)
+                                            moveTargetVideo = null
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(fname, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (customFolder.isNotBlank()) {
+                        onMoveVideoToFolder(video, FormatUtils.sanitizeFileName(customFolder))
+                        moveTargetVideo = null
+                    }
+                }) { Text("Move", color = XBlue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { moveTargetVideo = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -257,19 +494,15 @@ private fun ContinueWatchingStrip(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(items, key = { it.first.id }) { (video, state) ->
                 val progress = if (video.duration > 0L) (state.position.toFloat() / video.duration).coerceIn(0f, 1f) else 0f
-                Column(
-                    modifier = Modifier
-                        .width(210.dp)
-                        .clickable { onPlay(video) }
-                ) {
+                Column(modifier = Modifier.width(206.dp).clickable { onPlay(video) }) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(0.6.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(0.6.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
                     ) {
-                        MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 12.dp, modifier = Modifier.fillMaxSize())
+                        MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 10.dp, modifier = Modifier.fillMaxSize())
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -290,11 +523,7 @@ private fun ContinueWatchingStrip(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "Resume ${FormatUtils.formatDuration(state.position)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = XBlue
-                    )
+                    Text("Resume ${FormatUtils.formatDuration(state.position)}", style = MaterialTheme.typography.labelSmall, color = XBlue)
                 }
             }
         }
@@ -307,7 +536,8 @@ private fun VideoGridCard(
     state: PlaybackStateEntity?,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onAddToPlaylist: () -> Unit
+    onAddToPlaylist: () -> Unit,
+    onMoveToFolder: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val resLabel = FormatUtils.formatResolution(video.width, video.height)
@@ -334,19 +564,21 @@ private fun VideoGridCard(
                     Text(resLabel, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
                 }
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.78f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    FormatUtils.formatDuration(video.duration),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = Color.White
-                )
+            if (video.duration > 0L) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.8f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        FormatUtils.formatDuration(video.duration),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = Color.White
+                    )
+                }
             }
             if (progress > 0.02f) {
                 LinearProgressIndicator(
@@ -360,7 +592,7 @@ private fun VideoGridCard(
         Spacer(Modifier.height(7.dp))
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(video.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${video.folder} · ${FormatUtils.formatFileSize(video.size)}",
                     style = MaterialTheme.typography.labelSmall,
@@ -384,6 +616,11 @@ private fun VideoGridCard(
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
                         onClick = { menuExpanded = false; onAddToPlaylist() }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Move to folder") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, null, tint = XGold) },
+                        onClick = { menuExpanded = false; onMoveToFolder() }
+                    )
                 }
             }
         }
@@ -396,30 +633,33 @@ private fun VideoFeedRow(
     state: PlaybackStateEntity?,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onAddToPlaylist: () -> Unit
+    onAddToPlaylist: () -> Unit,
+    onMoveToFolder: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.width(114.dp).aspectRatio(16f / 10f)) {
             MediaArtwork(uri = video.artworkUri, isVideo = true, cornerRadius = 8.dp, modifier = Modifier.fillMaxSize())
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.8f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    FormatUtils.formatDuration(video.duration),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = Color.White
-                )
+            if (video.duration > 0L) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.82f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        FormatUtils.formatDuration(video.duration),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = Color.White
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -437,16 +677,19 @@ private fun VideoFeedRow(
                 Text("Resume ${FormatUtils.formatDuration(state.position)}", style = MaterialTheme.typography.labelSmall, color = XBlue)
             }
         }
-        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onMoveToFolder, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move to folder", tint = XMuted, modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
             Icon(
                 if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = "Favorite",
                 tint = if (video.isFavorite) XHeart else XMuted,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
-        IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Playlist", tint = XMuted, modifier = Modifier.size(20.dp))
+        IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Playlist", tint = XMuted, modifier = Modifier.size(19.dp))
         }
     }
 }

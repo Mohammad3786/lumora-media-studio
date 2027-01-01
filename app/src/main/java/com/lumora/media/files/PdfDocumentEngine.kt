@@ -22,7 +22,9 @@ import java.io.OutputStream
 enum class PdfToolMode(val label: String) {
     VIEW("Pan"),
     PEN("Pen"),
-    HIGHLIGHT("Highlight"),
+    HIGHLIGHT("Mark"),
+    RECT("Box"),
+    LINE("Line"),
     TEXT("Text"),
     ERASER("Erase")
 }
@@ -35,6 +37,14 @@ sealed class PdfAnnotation {
         val colorArgb: Int,
         val widthFraction: Float,
         val isHighlighter: Boolean
+    ) : PdfAnnotation()
+
+    data class Shape(
+        val start: NormalizedPoint,
+        val end: NormalizedPoint,
+        val colorArgb: Int,
+        val widthFraction: Float,
+        val isRect: Boolean
     ) : PdfAnnotation()
 
     data class TextNote(
@@ -69,7 +79,6 @@ class PdfDocumentEngine(private val context: Context) {
                     val f = File(uri.path!!)
                     ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
                 } else {
-                    // Copy content:// stream to cache so PdfRenderer can always seek reliably
                     val temp = File(context.cacheDir, "lumora_pdf_${System.currentTimeMillis()}.pdf")
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         temp.outputStream().use { out -> input.copyTo(out) }
@@ -95,23 +104,7 @@ class PdfDocumentEngine(private val context: Context) {
             val r = renderer ?: return@withLock null
             if (pageIndex !in 0 until r.pageCount) return@withLock null
             runCatching {
-                r.openPage(pageIndex).use { page ->
-                    val safeWidth = targetWidthPx.coerceIn(240, 2200)
-                    val ratio = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
-                    val targetHeight = (safeWidth * ratio).toInt().coerceIn(240, 3200)
-                    val bitmap = Bitmap.createBitmap(safeWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                    val canvas = Canvas(bitmap)
-                    canvas.drawColor(Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    if (rotationDegrees % 360 != 0) {
-                        val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-                        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                        if (rotated != bitmap) bitmap.recycle()
-                        rotated
-                    } else {
-                        bitmap
-                    }
-                }
+                renderPageUnlocked(r, pageIndex, targetWidthPx, rotationDegrees, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             }.getOrNull()
         }
     }
@@ -125,82 +118,86 @@ class PdfDocumentEngine(private val context: Context) {
         mutex.withLock {
             runCatching {
                 val doc = PdfDocument()
-                val r = renderer
-                var written = 0
+                try {
+                    val r = renderer
+                    var written = 0
 
-                pages.forEachIndexed { idx, spec ->
-                    val (w, h) = if (spec.sourcePageIndex != null && r != null && spec.sourcePageIndex in 0 until r.pageCount) {
-                        r.openPage(spec.sourcePageIndex).use { page ->
-                            val scale = 1240f / page.width.coerceAtLeast(1)
-                            val rw = (page.width * scale).toInt().coerceAtLeast(595)
-                            val rh = (page.height * scale).toInt().coerceAtLeast(842)
-                            if (spec.rotationDegrees % 180 != 0) rh to rw else rw to rh
+                    pages.forEachIndexed { idx, spec ->
+                        val isQuarterTurn = spec.rotationDegrees % 180 != 0
+                        val (rawW, rawH) = if (spec.sourcePageIndex != null && r != null && spec.sourcePageIndex in 0 until r.pageCount) {
+                            r.openPage(spec.sourcePageIndex).use { page ->
+                                val scale = 1240f / page.width.coerceAtLeast(1)
+                                (page.width * scale).toInt().coerceAtLeast(595) to (page.height * scale).toInt().coerceAtLeast(842)
+                            }
+                        } else {
+                            1240 to 1754
                         }
-                    } else {
-                        1240 to 1754 // A4 crisp resolution
-                    }
+                        val pageW = if (isQuarterTurn) rawH else rawW
+                        val pageH = if (isQuarterTurn) rawW else rawH
 
-                    val pageInfo = PdfDocument.PageInfo.Builder(w, h, idx + 1).create()
-                    val pdfPage = doc.startPage(pageInfo)
-                    val canvas = pdfPage.canvas
-                    canvas.drawColor(Color.WHITE)
+                        val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, idx + 1).create()
+                        val pdfPage = doc.startPage(pageInfo)
+                        val canvas = pdfPage.canvas
+                        canvas.drawColor(Color.WHITE)
 
-                    if (spec.sourcePageIndex != null && r != null && spec.sourcePageIndex in 0 until r.pageCount) {
-                        val baseBitmap = renderPageUnlocked(r, spec.sourcePageIndex, w, spec.rotationDegrees)
-                        if (baseBitmap != null) {
-                            canvas.drawBitmap(baseBitmap, 0f, 0f, null)
-                            baseBitmap.recycle()
-                        }
-                    }
-
-                    drawAnnotationsOnCanvas(canvas, w.toFloat(), h.toFloat(), spec.annotations)
-                    doc.finishPage(pdfPage)
-                    written++
-                }
-
-                // Optional merge another PDF at the end
-                if (extraMergeUri != null) {
-                    val temp = File(context.cacheDir, "lumora_merge_${System.currentTimeMillis()}.pdf")
-                    try {
-                        context.contentResolver.openInputStream(extraMergeUri)?.use { input ->
-                            temp.outputStream().use { out -> input.copyTo(out) }
-                        }
-                        ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                            PdfRenderer(pfd).use { mergeRenderer ->
-                                for (i in 0 until mergeRenderer.pageCount) {
-                                    val bmp = renderPageUnlocked(mergeRenderer, i, 1240, 0) ?: continue
-                                    val info = PdfDocument.PageInfo.Builder(bmp.width, bmp.height, written + 1).create()
-                                    val p = doc.startPage(info)
-                                    p.canvas.drawColor(Color.WHITE)
-                                    p.canvas.drawBitmap(bmp, 0f, 0f, null)
-                                    doc.finishPage(p)
-                                    bmp.recycle()
-                                    written++
-                                }
+                        if (spec.sourcePageIndex != null && r != null && spec.sourcePageIndex in 0 until r.pageCount) {
+                            val baseBitmap = renderPageUnlocked(r, spec.sourcePageIndex, rawW, spec.rotationDegrees, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            if (baseBitmap != null) {
+                                val dest = android.graphics.Rect(0, 0, pageW, pageH)
+                                canvas.drawBitmap(baseBitmap, null, dest, null)
+                                baseBitmap.recycle()
                             }
                         }
-                    } finally {
-                        temp.delete()
-                    }
-                }
 
-                when {
-                    outputFile != null -> {
-                        outputFile.parentFile?.mkdirs()
-                        outputFile.outputStream().use { doc.writeTo(it) }
+                        drawAnnotationsOnCanvas(canvas, pageW.toFloat(), pageH.toFloat(), spec.annotations)
+                        doc.finishPage(pdfPage)
+                        written++
                     }
-                    outputStream != null -> {
-                        outputStream.use { doc.writeTo(it) }
+
+                    if (extraMergeUri != null) {
+                        val temp = File(context.cacheDir, "lumora_merge_${System.currentTimeMillis()}.pdf")
+                        try {
+                            context.contentResolver.openInputStream(extraMergeUri)?.use { input ->
+                                temp.outputStream().use { out -> input.copyTo(out) }
+                            }
+                            ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                PdfRenderer(pfd).use { mergeRenderer ->
+                                    for (i in 0 until mergeRenderer.pageCount) {
+                                        val bmp = renderPageUnlocked(mergeRenderer, i, 1240, 0, PdfRenderer.Page.RENDER_MODE_FOR_PRINT) ?: continue
+                                        val info = PdfDocument.PageInfo.Builder(bmp.width, bmp.height, written + 1).create()
+                                        val p = doc.startPage(info)
+                                        p.canvas.drawColor(Color.WHITE)
+                                        p.canvas.drawBitmap(bmp, 0f, 0f, null)
+                                        doc.finishPage(p)
+                                        bmp.recycle()
+                                        written++
+                                    }
+                                }
+                            }
+                        } finally {
+                            temp.delete()
+                        }
                     }
-                    else -> error("No output destination provided")
+
+                    when {
+                        outputFile != null -> {
+                            outputFile.parentFile?.mkdirs()
+                            outputFile.outputStream().use { doc.writeTo(it) }
+                        }
+                        outputStream != null -> {
+                            outputStream.use { doc.writeTo(it) }
+                        }
+                        else -> error("No output destination provided")
+                    }
+                    written
+                } finally {
+                    runCatching { doc.close() }
                 }
-                doc.close()
-                written
             }
         }
     }
 
-    private fun renderPageUnlocked(r: PdfRenderer, index: Int, width: Int, rotation: Int): Bitmap? {
+    private fun renderPageUnlocked(r: PdfRenderer, index: Int, width: Int, rotation: Int, mode: Int): Bitmap? {
         return runCatching {
             r.openPage(index).use { page ->
                 val safeW = width.coerceIn(300, 1600)
@@ -208,7 +205,7 @@ class PdfDocumentEngine(private val context: Context) {
                 val safeH = (safeW * ratio).toInt().coerceIn(300, 2400)
                 val bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
                 Canvas(bmp).drawColor(Color.WHITE)
-                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                page.render(bmp, null, null, mode)
                 if (rotation % 360 != 0) {
                     val m = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
                     val rot = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
@@ -244,6 +241,24 @@ class PdfDocumentEngine(private val context: Context) {
                         path.lineTo(pt.x * width, pt.y * height)
                     }
                     canvas.drawPath(path, paint)
+                }
+                is PdfAnnotation.Shape -> {
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ann.colorArgb
+                        style = Paint.Style.STROKE
+                        strokeWidth = (ann.widthFraction * width).coerceAtLeast(3f)
+                        strokeCap = Paint.Cap.ROUND
+                        strokeJoin = Paint.Join.ROUND
+                    }
+                    val x1 = ann.start.x * width
+                    val y1 = ann.start.y * height
+                    val x2 = ann.end.x * width
+                    val y2 = ann.end.y * height
+                    if (ann.isRect) {
+                        canvas.drawRect(minOf(x1, x2), minOf(y1, y2), maxOf(x1, x2), maxOf(y1, y2), paint)
+                    } else {
+                        canvas.drawLine(x1, y1, x2, y2, paint)
+                    }
                 }
                 is PdfAnnotation.TextNote -> {
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

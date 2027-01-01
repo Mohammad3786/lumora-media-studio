@@ -37,7 +37,9 @@ class MainActivity : FragmentActivity() {
         )
     )
     private val externalRequest = mutableStateOf<ExternalOpenRequest?>(null)
+    private val sharedDownloadUrl = mutableStateOf<String?>(null)
     private var isVideoScreenActive = false
+    private var autoPipEnabled = true
 
     private val mediaPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -52,7 +54,7 @@ class MainActivity : FragmentActivity() {
 
         appContainer = (application as LumoraApp).container
         refreshPermissionState()
-        handleViewIntent(intent)
+        handleIncomingIntent(intent)
 
         val libraryVm = ViewModelProvider(
             this,
@@ -69,6 +71,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val settings by settingsVm.settings.collectAsState()
+            autoPipEnabled = settings.autoPip
             LumoraTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
@@ -80,7 +83,9 @@ class MainActivity : FragmentActivity() {
                     settingsVm = settingsVm,
                     permissionState = permissionState.value,
                     externalRequest = externalRequest.value,
+                    sharedDownloadUrl = sharedDownloadUrl.value,
                     onConsumeExternalRequest = { externalRequest.value = null },
+                    onConsumeSharedUrl = { sharedDownloadUrl.value = null },
                     onRequestMediaPermissions = {
                         mediaPermissionLauncher.launch(PermissionHelper.requiredMediaPermissions())
                     },
@@ -108,12 +113,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleViewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (isVideoScreenActive && appContainer.playbackController.snapshot.value.isPlaying) {
+        if (autoPipEnabled && isVideoScreenActive && appContainer.playbackController.snapshot.value.isPlaying) {
             enterVideoPip()
         }
     }
@@ -121,8 +127,19 @@ class MainActivity : FragmentActivity() {
     private fun enterVideoPip() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
+                val snap = appContainer.playbackController.snapshot.value
+                val ratio = if (snap.videoWidth > 0 && snap.videoHeight > 0) {
+                    val raw = snap.videoWidth.toFloat() / snap.videoHeight.toFloat()
+                    when {
+                        raw > 2.3f -> Rational(23, 10)
+                        raw < 0.45f -> Rational(9, 20)
+                        else -> Rational(snap.videoWidth, snap.videoHeight)
+                    }
+                } else {
+                    Rational(16, 9)
+                }
                 val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
+                    .setAspectRatio(ratio)
                     .build()
                 enterPictureInPictureMode(params)
             }
@@ -133,11 +150,22 @@ class MainActivity : FragmentActivity() {
         permissionState.value = PermissionHelper.checkState(this)
     }
 
-    private fun handleViewIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        // Handle shared URLs sent from browser/other apps directly into Link Downloader
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() ?: return
+            val urlRegex = Regex("https?://\\S+")
+            val found = urlRegex.find(sharedText)?.value
+            if (found != null) {
+                sharedDownloadUrl.value = found
+            }
+            return
+        }
+        if (intent.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        val name = appContainer.fileRepository.resolveDisplayName(uri)
-        val mime = intent.type ?: contentResolver.getType(uri) ?: FileUtils.guessMimeType(name)
+        val name = runCatching { appContainer.fileRepository.resolveDisplayName(uri) }.getOrDefault("File")
+        val mime = intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull() ?: FileUtils.guessMimeType(name)
         externalRequest.value = ExternalOpenRequest(uri = uri, name = name, mimeType = mime)
     }
 }

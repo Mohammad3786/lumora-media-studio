@@ -12,9 +12,10 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class,
         PlaylistEntryEntity::class,
         RecentFileEntity::class,
-        VaultItemEntity::class
+        VaultItemEntity::class,
+        DownloadItemEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LumoraDatabase : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class LumoraDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun recentFileDao(): RecentFileDao
     abstract fun vaultDao(): VaultDao
+    abstract fun downloadDao(): DownloadDao
 
     companion object {
         @Volatile

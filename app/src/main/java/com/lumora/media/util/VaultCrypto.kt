@@ -7,6 +7,8 @@ import java.io.InputStream
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -16,7 +18,7 @@ object VaultCrypto {
     private const val KEY_ALIAS = "lumora_private_vault_key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
-    private const val IV_LENGTH = 12
+    private const val BUFFER_SIZE = 32 * 1024
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -36,28 +38,56 @@ object VaultCrypto {
         return generator.generateKey()
     }
 
+    /**
+     * Streams AES-256-GCM encryption to disk without loading the whole file into heap (prevents OOM on videos).
+     */
     fun encryptToFile(input: InputStream, outputFile: File) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv
-        val plaintext = input.readBytes()
-        val ciphertext = cipher.doFinal(plaintext)
-        outputFile.outputStream().use { out ->
-            out.write(iv.size)
-            out.write(iv)
-            out.write(ciphertext)
+        outputFile.outputStream().use { rawOut ->
+            rawOut.write(iv.size)
+            rawOut.write(iv)
+            CipherOutputStream(rawOut, cipher).use { cipherOut ->
+                val buf = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    cipherOut.write(buf, 0, read)
+                }
+                cipherOut.flush()
+            }
         }
     }
 
-    fun decryptFile(encryptedFile: File): ByteArray {
-        val all = encryptedFile.readBytes()
-        require(all.size > IV_LENGTH + 1) { "Invalid encrypted vault file" }
-        val ivLen = all[0].toInt() and 0xFF
-        val iv = all.copyOfRange(1, 1 + ivLen)
-        val ciphertext = all.copyOfRange(1 + ivLen, all.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        return cipher.doFinal(ciphertext)
+    /**
+     * Streams AES-256-GCM decryption to a destination file with IV bounds validation (prevents OOM & IOOBE).
+     */
+    fun decryptToFile(encryptedFile: File, destFile: File) {
+        encryptedFile.inputStream().use { rawIn ->
+            val ivLen = rawIn.read()
+            require(ivLen in 12..16) { "Invalid encrypted vault header" }
+            val iv = ByteArray(ivLen)
+            var offset = 0
+            while (offset < ivLen) {
+                val r = rawIn.read(iv, offset, ivLen - offset)
+                require(r > 0) { "Corrupted encrypted vault file" }
+                offset += r
+            }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            CipherInputStream(rawIn, cipher).use { cipherIn ->
+                destFile.outputStream().use { out ->
+                    val buf = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val read = cipherIn.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                    }
+                    out.flush()
+                }
+            }
+        }
     }
 
     fun hashPin(pin: String): String {

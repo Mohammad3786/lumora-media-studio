@@ -29,7 +29,6 @@ class AudioEffectsManager {
     fun attachToSession(audioSessionId: Int) {
         if (audioSessionId <= 0 || audioSessionId == attachedSessionId) return
         releaseEffects()
-        attachedSessionId = audioSessionId
         runCatching {
             val eq = Equalizer(0, audioSessionId)
             val range = eq.bandLevelRange
@@ -37,6 +36,7 @@ class AudioEffectsManager {
             val maxDb = (range.getOrNull(1) ?: 1500) / 100f
             eq.enabled = _state.value.enabled
             equalizer = eq
+            attachedSessionId = audioSessionId
 
             val bb = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
             bb?.enabled = _state.value.enabled

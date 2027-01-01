@@ -132,7 +132,13 @@ fun PrivateVaultScreen(
     fun launchBiometric() {
         val activity = context as? FragmentActivity ?: return
         val bm = BiometricManager.from(context)
-        val canAuth = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        val isApi30Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+        val authenticators = if (isApi30Plus) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+        val canAuth = bm.canAuthenticate(authenticators)
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
             authMessage = "Biometrics unavailable — use PIN below"
             return
@@ -151,12 +157,15 @@ fun PrivateVaultScreen(
                 }
             }
         )
-        val info = BiometricPrompt.PromptInfo.Builder()
+        val infoBuilder = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock Lumora Private Vault")
             .setSubtitle("Access your AES-256 encrypted files")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-            .build()
-        prompt.authenticate(info)
+        if (isApi30Plus) {
+            infoBuilder.setAllowedAuthenticators(authenticators)
+        } else {
+            infoBuilder.setNegativeButtonText("Use PIN")
+        }
+        prompt.authenticate(infoBuilder.build())
     }
 
     Column(
@@ -283,11 +292,12 @@ fun PrivateVaultScreen(
                                 IconButton(onClick = {
                                     scope.launch {
                                         runCatching {
-                                            val plain = withContext(Dispatchers.IO) {
-                                                VaultCrypto.decryptFile(File(vaultDir, item.encryptedFileName))
+                                            val tmpDir = File(context.cacheDir, "vault_tmp").apply { mkdirs() }
+                                            val safeName = FormatUtils.sanitizeFileName(item.originalName)
+                                            val cacheOut = File(tmpDir, safeName)
+                                            withContext(Dispatchers.IO) {
+                                                VaultCrypto.decryptToFile(File(vaultDir, item.encryptedFileName), cacheOut)
                                             }
-                                            val cacheOut = File(context.cacheDir, item.originalName)
-                                            withContext(Dispatchers.IO) { cacheOut.writeBytes(plain) }
                                             FileUtils.shareUri(context, Uri.fromFile(cacheOut), item.originalMimeType, "Export Decrypted Copy")
                                         }.onFailure { statusMessage = "Decrypt error: ${it.message}" }
                                     }

@@ -1,12 +1,12 @@
 package com.lumora.media.ui.navigation
 
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +22,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -35,7 +36,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,10 +54,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.lumora.media.data.db.MediaItemEntity
-import com.lumora.media.data.model.FileCategory
 import com.lumora.media.di.AppContainer
 import com.lumora.media.files.FileUtils
 import com.lumora.media.ui.components.MiniPlayerBar
+import com.lumora.media.ui.components.XHairline
+import com.lumora.media.ui.screens.downloads.DownloaderScreen
 import com.lumora.media.ui.screens.files.FilesScreen
 import com.lumora.media.ui.screens.files.OtherFileViewerScreen
 import com.lumora.media.ui.screens.files.PdfEditorScreen
@@ -71,18 +73,20 @@ import com.lumora.media.ui.screens.settings.SettingsScreen
 import com.lumora.media.ui.screens.vault.PrivateVaultScreen
 import com.lumora.media.ui.screens.videoplayer.VideoPlayerScreen
 import com.lumora.media.ui.screens.videos.VideosScreen
-import com.lumora.media.ui.theme.LumoraCyan
-import com.lumora.media.ui.theme.LumoraViolet
+import com.lumora.media.ui.theme.ObsidianCard
+import com.lumora.media.ui.theme.XBlue
+import com.lumora.media.ui.theme.XMuted
 import com.lumora.media.ui.viewmodel.FilesViewModel
 import com.lumora.media.ui.viewmodel.LibraryViewModel
 import com.lumora.media.ui.viewmodel.SettingsViewModel
 import com.lumora.media.util.StoragePermissionState
+import kotlinx.coroutines.launch
 
 enum class HomeTab(val label: String, val icon: ImageVector) {
     VIDEOS("Videos", Icons.Rounded.Movie),
     MUSIC("Music", Icons.Rounded.MusicNote),
     FILES("Files", Icons.Rounded.FolderOpen),
-    PLAYLISTS("Playlists", Icons.Rounded.QueueMusic),
+    DOWNLOADS("Links", Icons.Rounded.Download),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
@@ -92,6 +96,8 @@ sealed class OverlayRoute {
     data object NowPlaying : OverlayRoute()
     data object Search : OverlayRoute()
     data object PrivateVault : OverlayRoute()
+    data object Playlists : OverlayRoute()
+    data class Downloader(val initialUrl: String = "") : OverlayRoute()
     data class PdfEditor(val uri: Uri, val name: String) : OverlayRoute()
     data class TextEditor(val uri: Uri, val name: String) : OverlayRoute()
     data class OtherFileViewer(val uri: Uri, val name: String, val mimeType: String) : OverlayRoute()
@@ -112,7 +118,9 @@ fun LumoraAppRoot(
     settingsVm: SettingsViewModel,
     permissionState: StoragePermissionState,
     externalRequest: ExternalOpenRequest?,
+    sharedDownloadUrl: String? = null,
     onConsumeExternalRequest: () -> Unit,
+    onConsumeSharedUrl: () -> Unit = {},
     onRequestMediaPermissions: () -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onOpenSystemSettings: () -> Unit,
@@ -120,6 +128,7 @@ fun LumoraAppRoot(
     onVideoScreenActiveChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by settingsVm.settings.collectAsState()
     val videos by libraryVm.videos.collectAsState()
     val audio by libraryVm.audio.collectAsState()
@@ -154,7 +163,7 @@ fun LumoraAppRoot(
         val ext = name.substringAfterLast('.', "").lowercase()
         val effectiveMime = mime.ifBlank { FileUtils.guessMimeType(name) }
         when {
-            effectiveMime.startsWith("video/") || FileUtils.isVideo(ext) -> {
+            effectiveMime.startsWith("video/") || (FileUtils.isVideo(ext) && !effectiveMime.startsWith("text/")) -> {
                 container.playbackController.playExternalUri(uri, name, isVideo = true)
                 overlay = OverlayRoute.VideoPlayer
             }
@@ -180,14 +189,9 @@ fun LumoraAppRoot(
 
     val systemFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = container.fileRepository.resolveDisplayName(uri)
-            val mime = context.contentResolver.getType(uri) ?: FileUtils.guessMimeType(name)
+            val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: FileUtils.guessMimeType(name)
             openAnyFile(uri, name, mime)
             if (!settings.onboardingCompleted) settingsVm.completeOnboarding()
         }
@@ -195,6 +199,7 @@ fun LumoraAppRoot(
 
     val systemVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = container.fileRepository.resolveDisplayName(uri)
             openAnyFile(uri, name, "video/*")
         }
@@ -202,17 +207,16 @@ fun LumoraAppRoot(
 
     val systemAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = container.fileRepository.resolveDisplayName(uri)
             openAnyFile(uri, name, "audio/*")
         }
     }
 
-    // Inform Activity when VideoPlayer is visible for auto-PiP
     LaunchedEffect(overlay) {
         onVideoScreenActiveChanged(overlay is OverlayRoute.VideoPlayer)
     }
 
-    // Handle external ACTION_VIEW intents
     LaunchedEffect(externalRequest?.token) {
         if (externalRequest != null) {
             if (!settings.onboardingCompleted) settingsVm.completeOnboarding()
@@ -221,20 +225,32 @@ fun LumoraAppRoot(
         }
     }
 
-    // Auto-scan library when permissions become available
-    LaunchedEffect(permissionState.hasVideoAccess, permissionState.hasAudioAccess, permissionState.hasAllFilesAccess, settings.onboardingCompleted) {
-        if (settings.onboardingCompleted || permissionState.hasAnyMediaAccess) {
-            if (permissionState.hasVideoAccess || permissionState.hasAudioAccess || permissionState.hasAllFilesAccess) {
-                libraryVm.scanLibrary(
-                    includeVideos = permissionState.hasVideoAccess || permissionState.hasAllFilesAccess,
-                    includeAudio = permissionState.hasAudioAccess || permissionState.hasAllFilesAccess
-                )
-                filesVm.refreshDocuments()
-            }
+    // Handle shared URLs from browser/apps -> open Link Downloader pre-filled!
+    LaunchedEffect(sharedDownloadUrl) {
+        if (!sharedDownloadUrl.isNullOrBlank()) {
+            if (!settings.onboardingCompleted) settingsVm.completeOnboarding()
+            overlay = OverlayRoute.Downloader(sharedDownloadUrl)
+            onConsumeSharedUrl()
         }
     }
 
-    // Toasts
+    // Fixed: include Android 14+ hasPartialVisualAccess so videos scan reliably on first open!
+    LaunchedEffect(
+        permissionState.hasVideoAccess,
+        permissionState.hasPartialVisualAccess,
+        permissionState.hasAudioAccess,
+        permissionState.hasAllFilesAccess,
+        settings.onboardingCompleted
+    ) {
+        if (permissionState.hasAnyMediaAccess) {
+            libraryVm.scanLibrary(
+                includeVideos = permissionState.hasVideoAccess || permissionState.hasPartialVisualAccess || permissionState.hasAllFilesAccess,
+                includeAudio = permissionState.hasAudioAccess || permissionState.hasAllFilesAccess
+            )
+            filesVm.refreshDocuments()
+        }
+    }
+
     LaunchedEffect(scanMessage) {
         scanMessage?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
@@ -248,7 +264,6 @@ fun LumoraAppRoot(
         }
     }
 
-    // First-launch Permission Gate
     if (!settings.onboardingCompleted && overlay == OverlayRoute.None) {
         PermissionGateScreen(
             permissionState = permissionState,
@@ -269,8 +284,9 @@ fun LumoraAppRoot(
         return
     }
 
-    // Handle back button inside overlays
-    BackHandler(enabled = overlay != OverlayRoute.None || (activeTab == HomeTab.FILES && browseMode)) {
+    val canNavigateBack = overlay != OverlayRoute.None ||
+        (activeTab == HomeTab.FILES && browseMode && currentDir.parentFile != null && currentDir.absolutePath != container.fileRepository.rootDirectory().absolutePath)
+    BackHandler(enabled = canNavigateBack) {
         if (overlay != OverlayRoute.None) {
             overlay = OverlayRoute.None
         } else if (activeTab == HomeTab.FILES && browseMode) {
@@ -279,7 +295,6 @@ fun LumoraAppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Primary tab shell
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             Box(modifier = Modifier.weight(1f)) {
                 when (activeTab) {
@@ -290,12 +305,13 @@ fun LumoraAppRoot(
                         sortOption = videoSort,
                         gridMode = videoGridMode,
                         isScanning = isScanning,
-                        hasPermission = permissionState.hasVideoAccess || permissionState.hasPartialVisualAccess,
+                        hasPermission = permissionState.hasVideoAccess || permissionState.hasPartialVisualAccess || permissionState.hasAllFilesAccess,
                         onSelectFolder = libraryVm::selectVideoFolder,
                         onChangeSort = libraryVm::setVideoSort,
                         onToggleGridMode = libraryVm::toggleVideoGridMode,
                         onRefresh = { libraryVm.scanLibrary(includeVideos = true, includeAudio = false) },
                         onOpenSearch = { overlay = OverlayRoute.Search },
+                        onOpenDownloader = { overlay = OverlayRoute.Downloader() },
                         onPickExternalVideo = { systemVideoPicker.launch(arrayOf("video/*")) },
                         onRequestPermission = onRequestMediaPermissions,
                         onPlayVideo = { list, idx ->
@@ -307,7 +323,9 @@ fun LumoraAppRoot(
                             overlay = OverlayRoute.VideoPlayer
                         },
                         onToggleFavorite = libraryVm::toggleFavorite,
-                        onAddToPlaylist = { playlistPickerTarget = it }
+                        onAddToPlaylist = { playlistPickerTarget = it },
+                        onCreateFolder = libraryVm::createVideoFolder,
+                        onMoveVideoToFolder = libraryVm::moveVideoToFolder
                     )
 
                     HomeTab.MUSIC -> MusicScreen(
@@ -315,7 +333,7 @@ fun LumoraAppRoot(
                         currentMediaId = playbackSnapshot.mediaId,
                         isPlaying = playbackSnapshot.isPlaying,
                         isScanning = isScanning,
-                        hasPermission = permissionState.hasAudioAccess,
+                        hasPermission = permissionState.hasAudioAccess || permissionState.hasAllFilesAccess,
                         onRefresh = { libraryVm.scanLibrary(includeVideos = false, includeAudio = true) },
                         onOpenSearch = { overlay = OverlayRoute.Search },
                         onOpenEqualizer = { showEqualizer = true },
@@ -325,8 +343,7 @@ fun LumoraAppRoot(
                             container.playbackController.playMediaList(list, idx, resumeIfSaved = false)
                         },
                         onShufflePlay = { list ->
-                            val shuffled = list.shuffled()
-                            container.playbackController.playMediaList(shuffled, 0, resumeIfSaved = false)
+                            container.playbackController.playMediaList(list.shuffled(), 0, resumeIfSaved = false)
                             overlay = OverlayRoute.NowPlaying
                         },
                         onToggleFavorite = libraryVm::toggleFavorite,
@@ -363,22 +380,14 @@ fun LumoraAppRoot(
                         onDeleteFile = filesVm::deleteFile
                     )
 
-                    HomeTab.PLAYLISTS -> PlaylistsScreen(
-                        playlists = playlists,
-                        entries = playlistEntries,
-                        allMedia = allMedia,
-                        favorites = favorites,
-                        playbackStates = playbackStates,
-                        onCreatePlaylist = libraryVm::createPlaylist,
-                        onDeletePlaylist = libraryVm::deletePlaylist,
-                        onRemoveFromPlaylist = libraryVm::removeFromPlaylist,
-                        onMoveItem = libraryVm::movePlaylistItem,
-                        onPlayMedia = { list, idx ->
-                            val target = list.getOrNull(idx) ?: return@PlaylistsScreen
-                            val isVid = target.type == "VIDEO"
-                            container.playbackController.playMediaList(list, idx, resumeIfSaved = isVid && settings.resumePlayback)
-                            overlay = if (isVid) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
-                        }
+                    HomeTab.DOWNLOADS -> DownloaderScreen(
+                        downloader = container.linkDownloader,
+                        onOpenLocalFile = openAnyFile,
+                        onStreamUrl = { uri, name, isVideo ->
+                            container.playbackController.playExternalUri(uri, name, isVideo)
+                            overlay = if (isVideo) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
+                        },
+                        onBack = { activeTab = HomeTab.VIDEOS }
                     )
 
                     HomeTab.SETTINGS -> SettingsScreen(
@@ -391,6 +400,7 @@ fun LumoraAppRoot(
                         onRequestAllFilesAccess = onRequestAllFilesAccess,
                         onOpenEqualizer = { showEqualizer = true },
                         onOpenVault = { overlay = OverlayRoute.PrivateVault },
+                        onOpenPlaylists = { overlay = OverlayRoute.Playlists },
                         onClearHistory = {
                             libraryVm.clearHistory()
                             Toast.makeText(context, "Playback history cleared", Toast.LENGTH_SHORT).show()
@@ -400,7 +410,6 @@ fun LumoraAppRoot(
             }
         }
 
-        // Persistent Floating Mini-Player + X-Style Pure Black Bottom Nav Bar
         if (overlay == OverlayRoute.None) {
             Column(
                 modifier = Modifier
@@ -410,15 +419,13 @@ fun LumoraAppRoot(
             ) {
                 MiniPlayerBar(
                     snapshot = playbackSnapshot,
-                    onClick = {
-                        overlay = if (playbackSnapshot.isVideo) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
-                    },
+                    onClick = { overlay = if (playbackSnapshot.isVideo) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying },
                     onTogglePlay = { container.playbackController.togglePlayPause() },
                     onNext = { container.playbackController.skipNext() },
                     onDismiss = { container.playbackController.clearQueueAndStop() }
                 )
 
-                com.lumora.media.ui.components.XHairline()
+                XHairline()
 
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -430,27 +437,15 @@ fun LumoraAppRoot(
                         NavigationBarItem(
                             selected = selected,
                             onClick = { activeTab = tab },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1
-                                )
-                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(23.dp)) },
+                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onBackground,
                                 selectedTextColor = MaterialTheme.colorScheme.onBackground,
                                 indicatorColor = Color.Transparent,
-                                unselectedIconColor = com.lumora.media.ui.theme.XMuted,
-                                unselectedTextColor = com.lumora.media.ui.theme.XMuted
+                                unselectedIconColor = XMuted,
+                                unselectedTextColor = XMuted
                             )
                         )
                     }
@@ -458,12 +453,12 @@ fun LumoraAppRoot(
             }
         }
 
-        // Fullscreen Overlay Routes
         when (val route = overlay) {
             OverlayRoute.None -> Unit
             OverlayRoute.VideoPlayer -> VideoPlayerScreen(
                 playbackController = container.playbackController,
                 settings = settings,
+                sleepTimer = container.sleepTimer,
                 onEnterPip = onEnterPip,
                 onOpenEqualizer = { showEqualizer = true },
                 onBack = { overlay = OverlayRoute.None }
@@ -476,11 +471,39 @@ fun LumoraAppRoot(
                 onOpenEqualizer = { showEqualizer = true },
                 onBack = { overlay = OverlayRoute.None }
             )
+            is OverlayRoute.Downloader -> DownloaderScreen(
+                downloader = container.linkDownloader,
+                initialUrl = route.initialUrl,
+                onOpenLocalFile = openAnyFile,
+                onStreamUrl = { uri, name, isVideo ->
+                    container.playbackController.playExternalUri(uri, name, isVideo)
+                    overlay = if (isVideo) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
+                },
+                onBack = { overlay = OverlayRoute.None }
+            )
+            OverlayRoute.Playlists -> PlaylistsScreen(
+                playlists = playlists,
+                entries = playlistEntries,
+                allMedia = allMedia,
+                favorites = favorites,
+                playbackStates = playbackStates,
+                onCreatePlaylist = libraryVm::createPlaylist,
+                onDeletePlaylist = libraryVm::deletePlaylist,
+                onRemoveFromPlaylist = libraryVm::removeFromPlaylist,
+                onMoveItem = libraryVm::movePlaylistItem,
+                onPlayMedia = { list, idx ->
+                    val target = list.getOrNull(idx) ?: return@PlaylistsScreen
+                    val isVid = target.type == "VIDEO"
+                    container.playbackController.playMediaList(list, idx, resumeIfSaved = isVid && settings.resumePlayback)
+                    overlay = if (isVid) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
+                }
+            )
             OverlayRoute.Search -> SearchScreen(
                 allMedia = allMedia,
                 allFiles = scannedFiles,
                 onPlayMedia = { list, idx ->
-                    val isVid = list[idx].type == "VIDEO"
+                    val target = list.getOrNull(idx) ?: return@SearchScreen
+                    val isVid = target.type == "VIDEO"
                     container.playbackController.playMediaList(list, idx, resumeIfSaved = isVid && settings.resumePlayback)
                     overlay = if (isVid) OverlayRoute.VideoPlayer else OverlayRoute.NowPlaying
                 },
@@ -518,25 +541,21 @@ fun LumoraAppRoot(
                 uri = route.uri,
                 fileName = route.name,
                 mimeType = route.mimeType,
-                onEditAsText = {
-                    overlay = OverlayRoute.TextEditor(route.uri, route.name)
-                },
+                onEditAsText = { overlay = OverlayRoute.TextEditor(route.uri, route.name) },
                 onBack = { overlay = OverlayRoute.None }
             )
         }
     }
 
     if (showEqualizer) {
-        EqualizerSheet(
-            audioEffects = container.audioEffects,
-            onDismiss = { showEqualizer = false }
-        )
+        EqualizerSheet(audioEffects = container.audioEffects, onDismiss = { showEqualizer = false })
     }
 
     playlistPickerTarget?.let { target ->
         var newPlName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { playlistPickerTarget = null },
+            containerColor = ObsidianCard,
             title = { Text("Add to Playlist") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -545,7 +564,7 @@ fun LumoraAppRoot(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .background(Color(0xFF202327))
                                 .clickable {
                                     libraryVm.addToPlaylist(pl.id, target.id)
                                     Toast.makeText(context, "Added to ${pl.name}", Toast.LENGTH_SHORT).show()
@@ -554,7 +573,7 @@ fun LumoraAppRoot(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = LumoraCyan, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = XBlue, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(pl.name, style = MaterialTheme.typography.titleSmall)
                         }
@@ -572,20 +591,22 @@ fun LumoraAppRoot(
                 TextButton(
                     onClick = {
                         if (newPlName.isNotBlank()) {
-                            libraryVm.createPlaylist(newPlName)
-                            Toast.makeText(context, "Playlist \"$newPlName\" created", Toast.LENGTH_SHORT).show()
-                            playlistPickerTarget = null
-                        } else {
-                            playlistPickerTarget = null
+                            val name = newPlName.trim()
+                            scope.launch {
+                                val newId = container.mediaRepository.createPlaylist(name)
+                                container.mediaRepository.addToPlaylist(newId, target.id)
+                                Toast.makeText(context, "Added to \"$name\"", Toast.LENGTH_SHORT).show()
+                            }
                         }
+                        playlistPickerTarget = null
                     }
                 ) {
                     if (newPlName.isNotBlank()) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp), tint = XBlue)
                         Spacer(Modifier.width(4.dp))
-                        Text("Create")
+                        Text("Create & Add", color = XBlue)
                     } else {
-                        Text("Close")
+                        Text("Close", color = XBlue)
                     }
                 }
             }

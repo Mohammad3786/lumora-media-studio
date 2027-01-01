@@ -111,6 +111,27 @@ class LibraryViewModel(
         viewModelScope.launch { mediaRepo.clearHistory() }
     }
 
+    fun createVideoFolder(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            mediaRepo.createVideoFolder(name)
+                .onSuccess { _scanMessage.value = "Created folder \"${it.name}\"" }
+                .onFailure { _scanMessage.value = "Folder error: ${it.message}" }
+        }
+    }
+
+    fun moveVideoToFolder(video: MediaItemEntity, targetFolder: String) {
+        if (targetFolder.isBlank()) return
+        viewModelScope.launch {
+            mediaRepo.moveVideoToFolder(video, targetFolder)
+                .onSuccess {
+                    _scanMessage.value = "Moved to \"$targetFolder\""
+                    scanLibrary(includeVideos = true, includeAudio = false)
+                }
+                .onFailure { _scanMessage.value = "Move failed: ${it.message}" }
+        }
+    }
+
     class Factory(private val repo: MediaLibraryRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = LibraryViewModel(repo) as T

@@ -211,9 +211,12 @@ fun OtherFileViewerScreen(
                                 scope.launch {
                                     loading = true
                                     val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-                                    val dest = File(docs, "Lumora/${fileName.substringBeforeLast('.')}_extracted")
+                                    val safeFolder = FormatUtils.sanitizeFileName(fileName.substringBeforeLast('.'))
+                                    val preferred = File(docs, "Lumora/${safeFolder}_extracted").apply { mkdirs() }
+                                    val dest = if (preferred.exists() && preferred.canWrite()) preferred
+                                    else File(context.filesDir, "Lumora/${safeFolder}_extracted").apply { mkdirs() }
                                     DocxZipReader.extractZip(context, uri, dest)
-                                        .onSuccess { n -> message = "Extracted $n files to Documents/Lumora/" }
+                                        .onSuccess { n -> message = "Extracted $n files to ${dest.name}" }
                                         .onFailure { e -> message = "Extract failed: ${e.message}" }
                                     loading = false
                                 }

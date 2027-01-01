@@ -70,6 +70,7 @@ fun SettingsScreen(
     onRequestAllFilesAccess: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenVault: () -> Unit,
+    onOpenPlaylists: () -> Unit = {},
     onClearHistory: () -> Unit
 ) {
     LazyColumn(
@@ -96,7 +97,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(5.dp))
                             Icon(Icons.Rounded.Verified, null, tint = XBlue, modifier = Modifier.size(18.dp))
                         }
-                        Text("v2.0.0 · 100% offline · zero tracking", style = MaterialTheme.typography.bodySmall, color = XMuted)
+                        Text("v3.0.0 · 100% offline · zero tracking", style = MaterialTheme.typography.bodySmall, color = XMuted)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -189,6 +190,13 @@ fun SettingsScreen(
 
         item { SettingsSectionTitle("Playback & Audio") }
         item {
+            SettingsActionRow(
+                icon = Icons.Rounded.PlayCircle,
+                title = "Playlists & favorites",
+                subtitle = "Manage custom video & music playlists",
+                onClick = onOpenPlaylists
+            )
+            XHairline()
             SettingsActionRow(
                 icon = Icons.Rounded.GraphicEq,
                 title = "10-band equalizer & bass boost",

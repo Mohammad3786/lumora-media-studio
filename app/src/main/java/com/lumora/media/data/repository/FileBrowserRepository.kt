@@ -49,7 +49,7 @@ class FileBrowserRepository(
                     extension = ext,
                     mimeType = mime,
                     category = if (file.isDirectory) FileCategory.OTHER else FileUtils.categorize(ext),
-                    childCount = if (file.isDirectory) file.listFiles()?.count { !it.name.startsWith(".") } ?: 0 else 0
+                    childCount = 0
                 )
             }
             .sortedWith(compareByDescending<LocalFileItem> { it.isDirectory }.thenBy { it.name.lowercase() })
@@ -268,21 +268,20 @@ class FileBrowserRepository(
 
     suspend fun readText(uri: Uri, maxBytes: Int = 2_000_000): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: if (uri.scheme == "file" && uri.path != null) File(uri.path!!).inputStream() else null
+                ?: error("Cannot open file for reading")
+            val bytes = stream.use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(8192)
                 var total = 0
                 while (total < maxBytes) {
-                    val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
+                    val read = input.read(buf, 0, minOf(buf.size, maxBytes - total))
                     if (read <= 0) break
                     out.write(buf, 0, read)
                     total += read
                 }
                 out.toByteArray()
-            } ?: if (uri.scheme == "file" && uri.path != null) {
-                File(uri.path!!).readBytes().take(maxBytes).toByteArray()
-            } else {
-                error("Cannot open file for reading")
             }
             String(bytes, Charsets.UTF_8)
         }
@@ -294,7 +293,7 @@ class FileBrowserRepository(
                 val f = File(uri.path!!)
                 f.writeText(content, Charsets.UTF_8)
             } else {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                context.contentResolver.openOutputStream(uri, "w")?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                 } ?: error("File is read-only; use Save As instead")
             }

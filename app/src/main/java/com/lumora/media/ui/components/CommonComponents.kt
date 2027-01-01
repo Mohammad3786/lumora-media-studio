@@ -183,13 +183,17 @@ fun MediaArtwork(
             modifier = Modifier.size(26.dp)
         )
         if (!uri.isNullOrBlank()) {
-            val request = ImageRequest.Builder(context)
-                .data(uri)
-                .crossfade(true)
-                .apply {
-                    if (isVideo) videoFrameMillis(1500)
-                }
-                .build()
+            val request = androidx.compose.runtime.remember(uri, isVideo) {
+                ImageRequest.Builder(context)
+                    .data(uri)
+                    .crossfade(true)
+                    .apply {
+                        if (isVideo) {
+                            videoFrameMillis(500)
+                        }
+                    }
+                    .build()
+            }
             AsyncImage(
                 model = request,
                 contentDescription = null,
